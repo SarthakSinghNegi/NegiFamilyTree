@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Negi Family Tree</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+  :root {
+    --bg: #0b0c14;
+    --panel: #12131f;
+    --stroke: rgba(255, 255, 255, 0.1);
+    --stroke-hi: rgba(255, 255, 255, 0.2);
+    --text: #e8eaf6;
+    --muted: #8a8fa8;
+    --male: #38bdf8;
+    --female: #f472b6;
+    --a1: #c084fc; --a2: #f472b6;
+    --b1: #22d3ee; --b2: #34d399;
+    --gold: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 20px 20px 36px; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    padding-bottom: 16px;
+  }
+  header h1 {
+    margin: 0; font: 700 24px "Space Grotesk", sans-serif; letter-spacing: -.3px; color: #fff;
+  }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+
+  .search { position: relative; }
+  .search input {
+    width: 280px; padding: 10px 14px 10px 38px; border-radius: 10px;
+    background: #171827; border: 1px solid var(--stroke); color: var(--text);
+    font: inherit; font-size: 14px; outline: none; transition: border-color .2s;
+  }
+  .search input:focus { border-color: rgba(167,139,250,.6); }
+  .search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); opacity: .6; }
+  .results {
+    position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 50;
+    background: #171827; border: 1px solid var(--stroke-hi); border-radius: 12px;
+    padding: 6px; display: none; max-height: 320px; overflow: auto;
+    box-shadow: 0 16px 40px rgba(0,0,0,.5);
+  }
+  .results.show { display: block; }
+  .results .r {
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px;
+  }
+  .results .r:hover, .results .r.active { background: rgba(255,255,255,.07); }
+  .results .r small { color: var(--muted); margin-left: auto; font-size: 11px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+  /* ---------- Tree panel ---------- */
+  .tree-card {
+    position: relative; background: var(--panel); border: 1px solid var(--stroke); border-radius: 16px;
+    height: 82vh; min-height: 560px; overflow: hidden;
+  }
+  .tree-controls {
+    position: absolute; top: 14px; right: 14px; z-index: 5; display: flex; gap: 8px;
+  }
+  .iconbtn {
+    width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; cursor: pointer;
+    background: rgba(255,255,255,.06); border: 1px solid var(--stroke); color: var(--text); transition: background .15s;
+  }
+  .iconbtn:hover { background: rgba(255,255,255,.12); }
+  .hint {
+    position: absolute; top: 14px; left: 16px; z-index: 5; font-size: 12.5px; color: var(--muted);
+    background: rgba(11,12,20,.6); padding: 6px 10px; border-radius: 8px;
+  }
+  .legend {
+    position: absolute; left: 16px; bottom: 12px; z-index: 5; display: flex; gap: 14px; flex-wrap: wrap;
+    font-size: 11.5px; color: var(--muted);
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 18px; height: 5px; border-radius: 5px; display: inline-block; }
+
+  #treeSvg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #treeSvg:active { cursor: grabbing; }
+
+  .link { fill: none; stroke-linecap: round; transition: opacity .3s; }
+  .node { cursor: pointer; transition: opacity .3s; }
+  .node .plate { transition: fill .15s; }
+  .node:hover .plate { fill: #22243a; }
+  .dim { opacity: .14 !important; }
+
+  /* ---------- Detail popup ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 100; display: none; align-items: center; justify-content: center;
+    background: rgba(5, 6, 12, .62); backdrop-filter: blur(4px); padding: 20px;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    width: min(420px, 100%); max-height: 84vh; overflow: auto;
+    background: #14152380; background: #14152a; border: 1px solid var(--stroke-hi); border-radius: 18px;
+    padding: 22px; position: relative; box-shadow: 0 30px 80px rgba(0,0,0,.5);
+    animation: pop .22s cubic-bezier(.2,.8,.2,1);
+  }
+  @keyframes pop { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: none; } }
+  .modal .close {
+    position: absolute; top: 14px; right: 14px; width: 30px; height: 30px; border-radius: 9px;
+    display: grid; place-items: center; cursor: pointer; background: rgba(255,255,255,.06); border: 1px solid var(--stroke);
+  }
+  .modal .close:hover { background: rgba(255,255,255,.12); }
+  .avatar {
+    width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center;
+    font: 700 20px "Space Grotesk"; color: #fff;
+  }
+  .p-name { font: 700 20px "Space Grotesk"; margin: 14px 0 2px; }
+  .p-alias { color: var(--gold); font-size: 13px; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .badge { font-size: 11px; padding: 4px 9px; border-radius: 99px; background: rgba(255,255,255,.07); border: 1px solid var(--stroke); }
+  .sec-title { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin: 16px 0 8px; }
+  .story {
+    background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.3); border-radius: 10px; padding: 11px; font-size: 13px; line-height: 1.5;
+  }
+  .crumbs { display: flex; flex-direction: column; }
+  .crumb { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; cursor: pointer; }
+  .crumb:hover { color: #fff; }
+  .crumb.me { font-weight: 600; color: #fff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-size: 12px; padding: 6px 10px; border-radius: 9px; cursor: pointer;
+    background: rgba(255,255,255,.06); border: 1px solid var(--stroke); display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip:hover { background: rgba(255,255,255,.12); }
+  .empty { color: #565a70; font-size: 12.5px; }
+
+  @media (max-width: 760px) {
+    .search input { width: 200px; }
+    .tree-card { height: 88vh; }
+    .hint { display: none; }
+  }
+
+  /* ---------- Sunburst card ---------- */
+  .card {
+    background: var(--panel); border: 1px solid var(--stroke); border-radius: 16px; padding: 22px; margin-top: 18px;
+  }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .card h3 { margin: 0; font: 600 16px "Space Grotesk", sans-serif; }
+  .card .sub { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .tag-pill {
+    font-size: 10.5px; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--stroke-hi);
+    color: var(--muted); text-transform: uppercase; letter-spacing: 1px;
+  }
+  svg.chart { width: 100%; height: auto; display: block; overflow: visible; max-width: 560px; margin: 0 auto; }
+  .tip {
+    position: fixed; z-index: 100; pointer-events: none; opacity: 0; transition: opacity .15s;
+    background: rgba(12, 13, 26, .95); border: 1px solid var(--stroke-hi); border-radius: 12px;
+    padding: 10px 12px; font-size: 12.5px; max-width: 260px; backdrop-filter: blur(16px);
+  }
+  .tip b { font-size: 13.5px; }
+  .tip .t-sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+
+  /* ---------- Sons : Daughters ---------- */
+  .ratio { display: flex; align-items: flex-end; gap: 22px; flex-wrap: wrap; margin-top: 6px; }
+  .ratio .big { font: 700 44px "Space Grotesk", sans-serif; letter-spacing: -1px; }
+  .ratio .big .m { color: var(--male); }
+  .ratio .big .f { color: var(--female); }
+  .ratio .big .sep { color: var(--muted); font-weight: 400; margin: 0 4px; }
+  .ratio-sub { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+  .ratio-bar { flex: 1 1 220px; min-width: 180px; }
+  .ratio-bar .bar { height: 10px; border-radius: 10px; overflow: hidden; display: flex; background: rgba(255,255,255,.06); }
+  .ratio-bar .bar i { display: block; height: 100%; }
+  .ratio-bar .legend2 { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+  /* ---------- Kul Devta ---------- */
+  .devta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 4px; }
+  .shrine {
+    position: relative; padding: 24px 16px 18px; border-radius: 14px; text-align: center; overflow: hidden;
+    background: radial-gradient(circle at 50% 0%, rgba(251,191,36,.16), transparent 65%), rgba(255,255,255,.02);
+    border: 1px solid rgba(251,191,36,.2); transition: transform .25s;
+  }
+  .shrine:hover { transform: translateY(-3px); }
+  .shrine h4 { margin: 10px 0 2px; font: 700 18px "Space Grotesk", sans-serif; color: #fde68a; letter-spacing: .4px; }
+  .shrine p { margin: 0; color: var(--muted); font-size: 12px; }
+  .flame { animation: flicker 1.8s ease-in-out infinite alternate; transform-origin: 50% 90%; }
+  @keyframes flicker {
+    0% { transform: scale(1, 1) rotate(-1deg); }
+    50% { transform: scale(.94, 1.06) rotate(1.5deg); }
+    100% { transform: scale(1.03, .97) rotate(-.5deg); }
+  }
+  @media (max-width: 680px) { .devta-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>The Negi Family Tree</h1>
+      <p>Descendants of Bhawaan Singh Negi</p>
+    </div>
+    <div class="search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="search" placeholder="Search a family member…" autocomplete="off">
+      <div class="results" id="results"></div>
+    </div>
+  </header>
+
+  <div class="tree-card" id="treeCard">
+    <div class="hint">Click a box for details · Tap +/− to open or close a branch</div>
+    <div class="tree-controls">
+      <div class="iconbtn" title="Zoom in" onclick="zoomBy(1.3)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="iconbtn" title="Zoom out" onclick="zoomBy(1/1.3)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></div>
+      <div class="iconbtn" title="Fit to screen" onclick="fitTree()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></div>
+      <div class="iconbtn" title="Full screen" onclick="toggleFull()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H3v5M21 8V3h-5M3 16v5h5M16 21h5v-5"/></svg></div>
+    </div>
+    <svg id="treeSvg"></svg>
+    <div class="legend">
+      <span><i class="swatch" style="background:linear-gradient(90deg,var(--a1),var(--a2))"></i>Par Dadi 1 line</span>
+      <span><i class="swatch" style="background:linear-gradient(90deg,var(--b1),var(--b2))"></i>Par Dadi 2 line</span>
+      <span><span class="dot" style="background:var(--male)"></span>Male</span>
+      <span><span class="dot" style="background:var(--female)"></span>Female</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div><h3>Lineage Sunburst</h3><div class="sub">Each ring is a generation. Click a slice to zoom in, click the centre to zoom out.</div></div>
+      <span class="tag-pill">Interactive</span>
+    </div>
+    <div id="sunburst"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div><h3>Sons : Daughters</h3><div class="sub">Among all of Bhawaan Singh Negi's blood descendants</div></div>
+    </div>
+    <div id="ratio"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div><h3>Kul Devta</h3><div class="sub">The family's guardian deities</div></div>
+    </div>
+    <div class="devta-grid" id="devta"></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="modal" id="modal"></div>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+/* =========================================================
+   DATA
+   ========================================================= */
+const DATA = {
+  name: "Bhawaan Singh Negi", role: "Par Dada · Patriarch", g: "m",
+  children: [
+    {
+      name: "Par Dadi 1", role: "First wife", g: "f", unnamed: true,
+      children: [
+        { name: "Sharda Devi", g: "f", story: true,
+          note: "She and her husband died in the Quetta earthquake.",
+          spouse: "Husband (name not recorded)", spouseUnnamed: true },
+        { name: "Santa Devi", g: "f",
+          children: [ { name: "3 Sons", g: "m", count: 3, unnamed: true, note: "Santa Devi had three sons; their names are not recorded yet." } ] },
+        { name: "Bhoopal Singh Negi", g: "m",
+          children: [
+            { name: "Sampati Devi", g: "f",
+              children: [
+                { name: "Manish Panwar", g: "m" },
+                { name: "Meenakshi Taneja", g: "f" },
+                { name: "Neetu Panwar", g: "f" }
+              ] },
+            { name: "VS Negi", g: "m",
+              children: [
+                { name: "Hitendra Singh Negi", g: "m" },
+                { name: "Khushwant Singh Negi", g: "m" },
+                { name: "Sonia Negi Rawat", g: "f" }
+              ] },
+            { name: "Rukmani Devi", g: "f",
+              children: [
+                { name: "Vishal Rawat", g: "m" },
+                { name: "Vivek Rawat", g: "m" }
+              ] },
+            { name: "DS Negi", g: "m",
+              children: [
+                { name: "Sarthak Singh Negi", g: "m" },
+                { name: "Sakshi Negi", g: "f" }
+              ] },
+            { name: "Sunita Rawat", g: "f",
+              children: [
+                { name: "Shitij Rawat", g: "m" },
+                { name: "Shiwali Rawat", g: "f" }
+              ] },
+            { name: "Rajni Rawat", g: "f",
+              children: [
+                { name: "Jahanvi Rawat", g: "f" },
+                { name: "Divyanshu Rawat", g: "m" }
+              ] }
+          ] },
+        { name: "Kesar Singh Negi", g: "m", spouse: "Pavitra Devi",
+          children: [
+            { name: "Kalpati Devi", g: "f" },
+            { name: "Arjun Singh Negi", g: "m" },
+            { name: "Mahima Devi", g: "f" },
+            { name: "Vidya", g: "f" },
+            { name: "Dharampal", g: "m", story: true, note: "Lives in Vietnam." },
+            { name: "Chaya", g: "f" }
+          ] },
+        { name: "Bhudh Singh Negi", g: "m", story: true, note: "Left home and became a saint; was never heard from again." },
+        { name: "Unnamed Son", g: "m", unnamed: true, story: true, note: "Died young, at the age of 26–27." }
+      ]
+    },
+    {
+      name: "Par Dadi 2", role: "Second wife", g: "f", unnamed: true,
+      children: [
+        { name: "Kunwar Singh Negi", g: "m", spouse: "Keedi",
+          children: [
+            { name: "Satpal", g: "m",
+              children: [
+                { name: "Ashish", g: "m" },
+                { name: "Vipin", g: "m", story: true, note: "The eldest of Satpal's sons." },
+                { name: "Dheeraj", g: "m" }
+              ] },
+            { name: "Usha", g: "f" }
+          ] },
+        { name: "Gyan Singh Negi", g: "m", alias: "Gandhi Chacha", story: true,
+          note: "Lovingly known as \"Gandhi Chacha\".",
+          spouse: "Daughter of the Unthya family", spouseUnnamed: true,
+          children: [
+            { name: "Asha", g: "f" },
+            { name: "Rampal", g: "m" },
+            { name: "Laxman", g: "m" },
+            { name: "Urmila", g: "f" },
+            { name: "Bhartu", g: "m" }
+          ] },
+        { name: "Kaushalya Devi", g: "f", spouse: "Bhagat Singh",
+          children: [ { name: "Rajhans", g: "m", alias: "Pappu", story: true, note: "Known at home as \"Pappu\"." } ] }
+      ]
+    }
+  ]
+};
+
+/* =========================================================
+   MODEL
+   ========================================================= */
+const LINE = { A: ["#c084fc", "#f472b6"], B: ["#22d3ee", "#34d399"] };
+const GC = { m: "#38bdf8", f: "#f472b6" };
+const ROMAN = ["", "I", "II", "III", "IV", "V"];
+
+const root = d3.hierarchy(DATA);
+root.descendants().forEach((d, i) => {
+  d.uid = "n" + i;
+  d.cnt = d.data.count || 1;
+  d.gen = Math.max(1, d.depth);
+  d.lineage = d.depth === 0 ? null : (d.ancestors().find(a => a.depth === 1).data.name === "Par Dadi 1" ? "A" : "B");
+});
+const byId = new Map(root.descendants().map(d => [d.uid, d]));
+const ALL = root.descendants(); // full list, captured before any branch is collapsed
+ALL.forEach(d => { d._kids = d.children; }); // permanent backup of real children, used to expand/collapse
+
+// Par Dadi 2's branch starts collapsed (minimised); click its +/- button to open it any time.
+const collapsed = new Set();
+const dadi2 = ALL.find(d => d.data.name === "Par Dadi 2");
+if (dadi2) collapsed.add(dadi2.uid);
+
+function lineColor(lin, depth) {
+  if (!lin) return "#fbbf24";
+  return d3.interpolateRgb(LINE[lin][0], LINE[lin][1])(Math.min(1, Math.max(0, (depth - 1) / 3)));
+}
+function relation(d) {
+  if (d.depth === 0) return "Patriarch";
+  if (d.depth === 1) return d.data.role;
+  const m = d.data.g === "m";
+  const r = { 2: m ? "Son" : "Daughter", 3: m ? "Grandson" : "Granddaughter", 4: m ? "Great-grandson" : "Great-granddaughter" }[d.depth];
+  return d.cnt > 1 ? r + "s" : r;
+}
+const lineName = l => l === "A" ? "Par Dadi 1 line" : l === "B" ? "Par Dadi 2 line" : "Root";
+const sum = (arr, f) => arr.reduce((s, d) => s + f(d), 0);
+const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join("").toUpperCase();
+const measure = (() => {
+  const c = document.createElement("canvas").getContext("2d");
+  return (txt, font) => { c.font = font; return c.measureText(txt).width; };
+})();
+
+/* =========================================================
+   TREE — simple top-down chart
+   ========================================================= */
+let svgT, zoomG, zoomBeh, linkG, nodeG, nodeSel, linkSel, selected = null, firstRender = true;
+const ROWH = 118;
+const NODE_H = d => d.depth === 0 ? 58 : 50;
+
+function initTreeSvg() {
+  svgT = d3.select("#treeSvg");
+  zoomG = svgT.append("g");
+  const world = zoomG.append("g");
+  linkG = world.append("g");
+  nodeG = world.append("g");
+  zoomBeh = d3.zoom().scaleExtent([0.25, 3]).on("zoom", e => zoomG.attr("transform", e.transform));
+  svgT.call(zoomBeh).on("dblclick.zoom", null);
+  svgT.on("click", closeModal);
+}
+
+// Expand or collapse one person's branch, then redraw. Collapsed branches
+// keep their data — only their boxes are hidden until opened again.
+function toggleCollapse(d, e) {
+  if (e) e.stopPropagation();
+  if (collapsed.has(d.uid)) collapsed.delete(d.uid); else collapsed.add(d.uid);
+  updateTree();
+}
+
+function updateTree() {
+  // Show a person's children only if their branch isn't collapsed.
+  ALL.forEach(d => { d.children = collapsed.has(d.uid) ? null : d._kids; });
+
+  const layout = d3.tree().nodeSize([168, ROWH]).separation((a, b) => (a.parent === b.parent ? 1.15 : 1.5));
+  layout(root);
+  root.each(d => { d.px = d.x; d.py = d.y; });
+
+  const links = root.links();
+  const elbow = l => {
+    const s = l.source, t = l.target;
+    const sy = s.py + NODE_H(s) / 2, ty = t.py - NODE_H(t) / 2;
+    const my = (sy + ty) / 2;
+    return `M${s.px},${sy} C${s.px},${my} ${t.px},${my} ${t.px},${ty}`;
+  };
+
+  linkG.selectAll("path").remove();
+  linkSel = linkG.selectAll("path").data(links).join("path")
+    .attr("class", "link").attr("fill", "none")
+    .attr("stroke", l => lineColor(l.target.lineage, l.target.depth))
+    .attr("stroke-width", 2).attr("stroke-opacity", .75)
+    .attr("d", elbow);
+
+  nodeG.selectAll("g").remove();
+  nodeSel = nodeG.selectAll("g").data(root.descendants(), d => d.uid).join("g")
+    .attr("class", "node").attr("transform", d => `translate(${d.px},${d.py})`);
+
+  nodeSel.each(function (d) {
+    const g = d3.select(this);
+    const r0 = d.depth === 0;
+    const nameFont = r0 ? "700 16px 'Space Grotesk'" : d.depth === 1 ? "700 14px 'Space Grotesk'" : "600 13px Inter";
+    const subFont = "500 10px Inter";
+    const sub = d.data.alias ? `“${d.data.alias}”` : (d.depth <= 1 ? d.data.role : relation(d));
+    const h = NODE_H(d);
+    const w = Math.max(r0 ? 220 : 148, measure(d.data.name, nameFont) + 34, measure(sub, subFont) + 34)
+      + (d.cnt > 1 || d.data.note ? 14 : 0);
+    const x0 = -w / 2, y0 = -h / 2;
+    const accent = r0 ? "#fbbf24" : d.depth === 1 ? lineColor(d.lineage, 1) : GC[d.data.g];
+
+    g.append("rect").attr("class", "plate").attr("x", x0).attr("y", y0).attr("width", w).attr("height", h).attr("rx", 10)
+      .attr("fill", r0 ? "rgba(32,22,8,.92)" : "#171827")
+      .attr("stroke", accent).attr("stroke-opacity", r0 ? .9 : .55).attr("stroke-width", r0 ? 1.8 : 1.2);
+    g.append("rect").attr("x", x0 + 6).attr("y", y0 + 7).attr("width", 3).attr("height", h - 14).attr("rx", 2).attr("fill", accent);
+    g.append("text").attr("x", x0 + 17).attr("y", r0 ? -5 : -3).attr("fill", d.data.unnamed ? "#b8bcd4" : "#fff")
+      .style("font", nameFont).style("font-style", d.data.unnamed ? "italic" : null).text(d.data.name);
+    g.append("text").attr("x", x0 + 17).attr("y", r0 ? 14 : 13)
+      .attr("fill", d.data.alias ? "#fbbf24" : "#8a8fa8").style("font", subFont).text(sub);
+    if (d.data.note) g.append("circle").attr("cx", x0 + w - 9).attr("cy", y0 + 9).attr("r", 3.4).attr("fill", "#fbbf24");
+    if (d.cnt > 1) g.append("text").attr("x", x0 + w - 9).attr("y", y0 + h - 7).attr("text-anchor", "end")
+      .attr("fill", "#67e8f9").style("font", "700 10px Inter").text("×" + d.cnt);
+
+    // +/- toggle for anyone who actually has children in the data
+    if (d._kids && d._kids.length) {
+      const isOpen = !collapsed.has(d.uid);
+      g.append("circle").attr("class", "toggle").attr("cx", 0).attr("cy", y0 + h).attr("r", 9)
+        .attr("fill", "#0b0c14").attr("stroke", accent).attr("stroke-width", 1.4)
+        .on("click", (e) => toggleCollapse(d, e));
+      g.append("text").attr("x", 0).attr("y", y0 + h + 1).attr("text-anchor", "middle").attr("dominant-baseline", "central")
+        .attr("fill", "#fff").style("font", "700 12px Inter").style("pointer-events", "none")
+        .text(isOpen ? "–" : "+");
+    }
+  });
+
+  nodeSel.on("click", (e, d) => { e.stopPropagation(); openModal(d); });
+
+  if (firstRender) {
+    linkSel.style("opacity", 0).transition().delay(l => 100 + (l.target.depth - 1) * 150).duration(350).style("opacity", null);
+    nodeSel.style("opacity", 0).transition().delay(d => 100 + d.depth * 150).duration(350).style("opacity", null);
+    firstRender = false;
+  }
+}
+
+function focusStart(dur = 700) {
+  const W = svgT.node().clientWidth;
+  const mobile = W < 760;
+  const s = mobile ? 0.68 : 0.92;
+  const anchorY = mobile ? 150 : 130;
+  const t = d3.zoomIdentity.translate(W / 2 - root.px * s, anchorY - root.py * s).scale(s);
+  (dur ? svgT.transition().duration(dur) : svgT).call(zoomBeh.transform, t);
+}
+function fitTree(dur = 800) {
+  const b = zoomG.node().getBBox();
+  const W = svgT.node().clientWidth, H = svgT.node().clientHeight;
+  const top = 60, bottom = 40;
+  const mobile = W < 760;
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  const s = mobile
+    ? Math.min(0.85, Math.max(0.42, (H - top - bottom) / (b.height + 60)))
+    : Math.min(W / (b.width + 90), (H - top - bottom) / (b.height + 60)) * 0.96;
+  const t = d3.zoomIdentity.translate(W / 2 - cx * s, top + (H - top - bottom) / 2 - cy * s).scale(s);
+  svgT.transition().duration(dur).call(zoomBeh.transform, t);
+}
+function zoomBy(k) { svgT.transition().duration(300).call(zoomBeh.scaleBy, k); }
+function toggleFull() {
+  const el = document.getElementById("treeCard");
+  if (!document.fullscreenElement) el.requestFullscreen && el.requestFullscreen();
+  else document.exitFullscreen();
+}
+document.addEventListener("fullscreenchange", () => setTimeout(() => fitTree(400), 150));
+
+function highlight(d) {
+  if (!d) { nodeSel.classed("dim", false); linkSel.classed("dim", false); return; }
+  const set = new Set([...d.ancestors(), ...d.descendants()]);
+  nodeSel.classed("dim", n => !set.has(n));
+  linkSel.classed("dim", l => !(set.has(l.source) && set.has(l.target)));
+}
+
+function focusNode(d) {
+  const W = svgT.node().clientWidth, H = svgT.node().clientHeight;
+  const s = Math.max(0.9, d3.zoomTransform(svgT.node()).k);
+  svgT.transition().duration(700)
+    .call(zoomBeh.transform, d3.zoomIdentity.translate(W / 2 - d.px * s, H / 2 - d.py * s).scale(s));
+}
+
+/* =========================================================
+   DETAIL POPUP
+   ========================================================= */
+function openModal(d) {
+  // If this person is inside a collapsed branch, open that branch first
+  // so the tree can actually show and focus on them.
+  let needsRedraw = false;
+  d.ancestors().forEach(a => { if (collapsed.has(a.uid)) { collapsed.delete(a.uid); needsRedraw = true; } });
+  if (needsRedraw) updateTree();
+
+  selected = d;
+  highlight(d);
+  nodeSel.select(".plate").attr("stroke-width", n => n === d ? 3 : null);
+  focusNode(d);
+
+  const modal = document.getElementById("modal");
+  const col = d.depth === 0 ? "#fbbf24" : d.depth === 1 ? lineColor(d.lineage, 1) : GC[d.data.g];
+  const kids = d._kids || [];
+  const sibs = d.depth >= 2 ? d.parent._kids.filter(s => s !== d) : [];
+  const chip = n => `<span class="chip" data-id="${n.uid}"><span class="dot" style="background:${n.depth === 1 ? lineColor(n.lineage, 1) : GC[n.data.g]}"></span>${n.data.name}${n.cnt > 1 ? ` ×${n.cnt}` : ""}</span>`;
+
+  modal.innerHTML = `
+    <div class="close" id="modalClose"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+    <div class="avatar" style="background:linear-gradient(135deg, ${col}, ${d3.color(col).darker(1.6)})">${d.data.unnamed ? "?" : initials(d.data.name)}</div>
+    <div class="p-name">${d.data.name}</div>
+    ${d.data.alias ? `<div class="p-alias">Known as “${d.data.alias}”</div>` : ""}
+    <div class="badges">
+      <span class="badge">${relation(d)}</span>
+      <span class="badge">Generation ${ROMAN[d.gen]}</span>
+      ${d.depth ? `<span class="badge" style="border-color:${lineColor(d.lineage, 1)}66">${lineName(d.lineage)}</span>` : ""}
+    </div>
+    ${d.data.spouse ? `<div class="sec-title">Spouse</div><div class="chip" style="cursor:default">${d.data.spouse}</div>` : ""}
+    ${d.data.note ? `<div class="sec-title">Story</div><div class="story">${d.data.note}</div>` : ""}
+    <div class="sec-title">Line of descent</div>
+    <div class="crumbs">${d.ancestors().reverse().map(a => `
+      <div class="crumb ${a === d ? "me" : ""}" data-id="${a.uid}">
+        <span class="dot" style="background:${a.depth === 0 ? "#fbbf24" : lineColor(a.lineage, a.depth)}"></span>
+        ${a.data.name}<small style="color:var(--muted);margin-left:auto">${relation(a)}</small>
+      </div>`).join("")}
+    </div>
+    <div class="sec-title">Children</div>
+    <div class="chips">${kids.length ? kids.map(chip).join("") : '<span class="empty">No children recorded</span>'}</div>
+    ${d.depth >= 2 ? `<div class="sec-title">Siblings</div><div class="chips">${sibs.length ? sibs.map(chip).join("") : '<span class="empty">No siblings recorded</span>'}</div>` : ""}
+  `;
+  document.getElementById("overlay").classList.add("show");
+  modal.querySelector("#modalClose").onclick = closeModal;
+  modal.querySelectorAll("[data-id]").forEach(el => el.onclick = () => openModal(byId.get(el.dataset.id)));
+}
+function closeModal() {
+  selected = null;
+  highlight(null);
+  nodeSel.select(".plate").attr("stroke-width", null);
+  document.getElementById("overlay").classList.remove("show");
+}
+document.getElementById("overlay").addEventListener("click", e => { if (e.target.id === "overlay") closeModal(); });
+document.getElementById("modal").addEventListener("click", e => e.stopPropagation());
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+/* =========================================================
+   SEARCH
+   ========================================================= */
+(function initSearch() {
+  const input = document.getElementById("search"), box = document.getElementById("results");
+  const all = root.descendants();
+  let items = [], active = 0;
+  function render() {
+    const q = input.value.trim().toLowerCase();
+    if (!q) { box.classList.remove("show"); return; }
+    items = all.filter(d => d.data.name.toLowerCase().includes(q) || (d.data.alias || "").toLowerCase().includes(q)).slice(0, 8);
+    active = 0;
+    box.innerHTML = items.length ? items.map((d, i) => `
+      <div class="r ${i === 0 ? "active" : ""}" data-id="${d.uid}">
+        <span class="dot" style="background:${d.depth === 0 ? "#fbbf24" : d.depth === 1 ? lineColor(d.lineage, 1) : GC[d.data.g]}"></span>
+        ${d.data.name}${d.data.alias ? ` <span style="color:var(--gold)">· ${d.data.alias}</span>` : ""}
+        <small>${relation(d)}</small>
+      </div>`).join("") : '<div class="r" style="cursor:default;color:var(--muted)">No one found</div>';
+    box.classList.add("show");
+    box.querySelectorAll("[data-id]").forEach(el => el.onclick = () => pick(byId.get(el.dataset.id)));
+  }
+  function pick(d) { box.classList.remove("show"); input.value = d.data.name; input.blur(); openModal(d); }
+  input.addEventListener("input", render);
+  input.addEventListener("keydown", e => {
+    const rows = box.querySelectorAll("[data-id]");
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!rows.length) return;
+      active = (active + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+      rows.forEach((r, i) => r.classList.toggle("active", i === active));
+    } else if (e.key === "Enter" && items[active]) pick(items[active]);
+    else if (e.key === "Escape") { box.classList.remove("show"); input.blur(); }
+  });
+  document.addEventListener("click", e => { if (!e.target.closest(".search")) box.classList.remove("show"); });
+})();
+
+/* =========================================================
+   LINEAGE SUNBURST
+   ========================================================= */
+const tipEl = document.getElementById("tip");
+function showTip(html, e) { tipEl.innerHTML = html; tipEl.style.opacity = 1; moveTip(e); }
+function moveTip(e) {
+  const pad = 16, w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + w > innerWidth - 10) x = e.clientX - w - pad;
+  if (y + h > innerHeight - 10) y = e.clientY - h - pad;
+  tipEl.style.left = x + "px"; tipEl.style.top = y + "px";
+}
+function hideTip() { tipEl.style.opacity = 0; }
+
+function renderSunburst() {
+  const size = 520;
+  const h = d3.hierarchy(DATA).sum(d => d.children ? 0 : (d.count || 1));
+  h.each(d => d.lineage = d.depth === 0 ? null : (d.ancestors().find(a => a.depth === 1).data.name === "Par Dadi 1" ? "A" : "B"));
+  const part = d3.partition().size([2 * Math.PI, h.height + 1])(h);
+  part.each(d => d.current = d);
+  const radius = size / 2 / (h.height + 1);
+  const H = h.height + 1;
+
+  const arc = d3.arc().startAngle(d => d.x0).endAngle(d => d.x1)
+    .padAngle(d => Math.min((d.x1 - d.x0) / 2, 0.006)).padRadius(radius * 1.5)
+    .innerRadius(d => d.y0 * radius).outerRadius(d => Math.max(d.y0 * radius, d.y1 * radius - 2)).cornerRadius(4);
+  const fill = d => d3.color(lineColor(d.lineage, d.depth)).copy({ opacity: 1 - (d.depth - 1) * 0.13 }) + "";
+
+  const svg = d3.select("#sunburst").append("svg").attr("class", "chart").attr("viewBox", [-size / 2, -size / 2, size, size]);
+  const g = svg.append("g");
+  const visible = d => d.y1 <= H && d.y0 >= 1 && d.x1 > d.x0;
+  const labelVisible = d => d.y1 <= H && d.y0 >= 1 && (d.y1 - d.y0) * (d.x1 - d.x0) > 0.07;
+  const labelT = d => {
+    const x = (d.x0 + d.x1) / 2 * 180 / Math.PI, y = (d.y0 + d.y1) / 2 * radius;
+    return `rotate(${x - 90}) translate(${y},0) rotate(${x < 180 ? 0 : 180})`;
+  };
+
+  const path = g.selectAll("path").data(part.descendants().slice(1)).join("path")
+    .attr("fill", fill).attr("stroke", "rgba(5,6,13,.6)").attr("stroke-width", 1)
+    .attr("fill-opacity", d => visible(d.current) ? 1 : 0)
+    .attr("pointer-events", d => visible(d.current) ? "auto" : "none")
+    .attr("d", d => arc(d.current)).style("cursor", "pointer")
+    .on("mouseenter", function (e, d) {
+      d3.select(this).attr("fill", d3.color(fill(d)).brighter(.6));
+      showTip(`<b>${d.data.name}</b><div class="t-sub">${d.value} ${d.value > 1 ? "people" : "person"} in this branch</div>`, e);
+    })
+    .on("mousemove", moveTip)
+    .on("mouseleave", function (e, d) { d3.select(this).attr("fill", fill(d)); hideTip(); })
+    .on("click", clicked);
+
+  path.attr("transform", "scale(0.4)").style("opacity", 0)
+    .transition().duration(1000).delay(d => d.depth * 110).ease(d3.easeBackOut.overshoot(1.1))
+    .attr("transform", "scale(1)").style("opacity", 1);
+
+  const label = g.append("g").attr("pointer-events", "none").attr("text-anchor", "middle")
+    .selectAll("text").data(part.descendants().slice(1)).join("text")
+    .attr("dy", "0.35em").attr("fill", "#0a0a14").style("font", "600 10px Inter")
+    .attr("fill-opacity", d => +labelVisible(d.current)).attr("transform", d => labelT(d.current))
+    .text(d => { const n = d.data.name.split(" ")[0]; return n.length > 9 ? n.slice(0, 8) + "…" : n; });
+
+  const center = svg.append("g").style("cursor", "pointer").on("click", (e) => clicked(e, centerNode.parent || part));
+  center.append("circle").attr("r", radius - 4).attr("fill", "rgba(255,255,255,.04)").attr("stroke", "rgba(255,255,255,.1)");
+  const cTitle = center.append("text").attr("text-anchor", "middle").attr("y", -4).attr("fill", "#fff").style("font", "700 13px 'Space Grotesk'");
+  const cSub = center.append("text").attr("text-anchor", "middle").attr("y", 14).attr("fill", "#8a8fa8").style("font", "10.5px Inter");
+  let centerNode = part;
+  function setCenter(p) {
+    centerNode = p;
+    const n = p.data.name;
+    cTitle.text(n.length > 14 ? n.split(" ")[0] : n);
+    cSub.text(p.depth ? `${p.value} in this branch · tap to go back` : "Whole family");
+  }
+  setCenter(part);
+
+  function clicked(event, p) {
+    if (!p) return;
+    setCenter(p);
+    part.each(d => d.target = {
+      x0: Math.max(0, Math.min(1, (d.x0 - p.x0) / (p.x1 - p.x0))) * 2 * Math.PI,
+      x1: Math.max(0, Math.min(1, (d.x1 - p.x0) / (p.x1 - p.x0))) * 2 * Math.PI,
+      y0: Math.max(0, d.y0 - p.depth), y1: Math.max(0, d.y1 - p.depth)
+    });
+    const t = svg.transition().duration(700);
+    path.transition(t).tween("data", d => { const i = d3.interpolate(d.current, d.target); return t => d.current = i(t); })
+      .filter(function (d) { return +this.getAttribute("fill-opacity") || visible(d.target); })
+      .attr("fill-opacity", d => visible(d.target) ? 1 : 0)
+      .attr("pointer-events", d => visible(d.target) ? "auto" : "none")
+      .attrTween("d", d => () => arc(d.current));
+    label.filter(function (d) { return +this.getAttribute("fill-opacity") || labelVisible(d.target); }).transition(t)
+      .attr("fill-opacity", d => +labelVisible(d.target)).attrTween("transform", d => () => labelT(d.current));
+  }
+}
+
+/* =========================================================
+   SONS : DAUGHTERS
+   ========================================================= */
+function renderRatio() {
+  const desc = ALL.filter(d => d.depth >= 2); // blood descendants only, not Bhawaan or his wives
+  const male = sum(desc.filter(d => d.data.g === "m"), d => d.cnt);
+  const female = sum(desc.filter(d => d.data.g === "f"), d => d.cnt);
+  const total = male + female;
+  const pm = Math.round(male / total * 100), pf = 100 - pm;
+  d3.select("#ratio").html(`
+    <div class="ratio">
+      <div>
+        <div class="ratio-sub">${total} descendants in total</div>
+        <div class="big"><span class="m">${male}</span><span class="sep">:</span><span class="f">${female}</span></div>
+      </div>
+      <div class="ratio-bar">
+        <div class="bar"><i style="width:${pm}%;background:var(--male)"></i><i style="width:${pf}%;background:var(--female)"></i></div>
+        <div class="legend2"><span>${pm}% sons</span><span>${pf}% daughters</span></div>
+      </div>
+    </div>`);
+}
+
+/* =========================================================
+   KUL DEVTA
+   ========================================================= */
+const DEVTA = [
+  { name: "Narsingh", sub: "Narsingh Devta" },
+  { name: "Bhairo", sub: "Bhairo Devta" },
+  { name: "Goril", sub: "Goril Devta · Kali putra" }
+];
+function renderDevta() {
+  d3.select("#devta").html(DEVTA.map((d, i) => `
+    <div class="shrine">
+      <svg width="56" height="64" viewBox="0 0 64 74">
+        <defs>
+          <radialGradient id="fl-${i}" cx="50%" cy="70%" r="60%"><stop offset="0" stop-color="#fff7d6"/><stop offset=".45" stop-color="#fbbf24"/><stop offset="1" stop-color="#f97316"/></radialGradient>
+        </defs>
+        <g class="flame"><path d="M32 4c8 12 14 20 14 30a14 14 0 0 1-28 0c0-10 6-18 14-30z" fill="url(#fl-${i})"/>
+        <path d="M32 22c4 6 6 10 6 15a6 6 0 0 1-12 0c0-5 2-9 6-15z" fill="#fff7d6" opacity=".85"/></g>
+        <path d="M8 56h48c-3 9-12 14-24 14S11 65 8 56z" fill="#b45309"/>
+        <ellipse cx="32" cy="56" rx="24" ry="4" fill="#f59e0b"/>
+      </svg>
+      <h4>${d.name}</h4><p>${d.sub}</p>
+    </div>`).join(""));
+}
+
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => {
+  initTreeSvg();
+  updateTree();
+  focusStart(0);
+  renderSunburst();
+  renderRatio();
+  renderDevta();
+});
+</script>
+</body>
+</html>
