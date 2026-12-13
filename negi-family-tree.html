@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Negi Lineage · Family Intelligence Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+  :root {
+    --bg: #05060d;
+    --panel: rgba(255, 255, 255, 0.035);
+    --panel-hi: rgba(255, 255, 255, 0.06);
+    --stroke: rgba(255, 255, 255, 0.08);
+    --stroke-hi: rgba(255, 255, 255, 0.16);
+    --text: #e8eaf6;
+    --muted: #8a8fa8;
+    --dim: #5b6079;
+    --violet: #a78bfa;
+    --magenta: #e879f9;
+    --pink: #f472b6;
+    --cyan: #22d3ee;
+    --teal: #34d399;
+    --lime: #bef264;
+    --amber: #fbbf24;
+    --male: #38bdf8;
+    --female: #f472b6;
+    --a1: #c084fc; --a2: #f472b6;
+    --b1: #22d3ee; --b2: #34d399;
+    --radius: 20px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%);
+  }
+  .aurora { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
+  .aurora span {
+    position: absolute; border-radius: 50%; filter: blur(120px); opacity: .32;
+    animation: drift 26s ease-in-out infinite alternate;
+  }
+  .aurora .a1 { width: 700px; height: 700px; background: #7c3aed; top: -260px; left: -200px; }
+  .aurora .a2 { width: 600px; height: 600px; background: #0891b2; top: 25%; right: -220px; animation-delay: -8s; }
+  .aurora .a3 { width: 650px; height: 650px; background: #be185d; bottom: -320px; left: 30%; animation-delay: -16s; opacity: .22; }
+  @keyframes drift {
+    0% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(80px, 60px) scale(1.1); }
+    100% { transform: translate(-60px, 30px) scale(.95); }
+  }
+
+  .wrap { max-width: 1680px; margin: 0 auto; padding: 22px 28px 60px; }
+
+  /* ---------- Header ---------- */
+  header.top {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    padding: 6px 0 22px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-logo {
+    width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(167,139,250,.25), rgba(34,211,238,.18));
+    border: 1px solid var(--stroke-hi);
+    box-shadow: 0 0 30px rgba(167,139,250,.25);
+  }
+  .brand h1 {
+    margin: 0; font-family: "Space Grotesk", sans-serif; font-size: 26px; letter-spacing: -.3px;
+    background: linear-gradient(90deg, #fff 0%, #c4b5fd 45%, #67e8f9 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--lime);
+    text-transform: uppercase; letter-spacing: 1.6px; font-weight: 600;
+  }
+  .eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); }
+
+  .actions { display: flex; align-items: center; gap: 10px; }
+  .search { position: relative; }
+  .search input {
+    width: 320px; padding: 11px 14px 11px 40px; border-radius: 12px;
+    background: var(--panel-hi); border: 1px solid var(--stroke); color: var(--text);
+    font: inherit; font-size: 14px; outline: none; transition: border-color .2s, box-shadow .2s;
+  }
+  .search input:focus { border-color: rgba(167,139,250,.6); box-shadow: 0 0 0 4px rgba(167,139,250,.12); }
+  .search svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); opacity: .6; }
+  .search kbd {
+    position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+    font: 11px Inter; color: var(--muted); border: 1px solid var(--stroke-hi); border-radius: 6px; padding: 2px 6px;
+  }
+  .results {
+    position: absolute; top: calc(100% + 8px); left: 0; right: 0; z-index: 50;
+    background: rgba(14, 15, 28, .96); border: 1px solid var(--stroke-hi); border-radius: 14px;
+    backdrop-filter: blur(20px); padding: 6px; display: none; max-height: 360px; overflow: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  }
+  .results.show { display: block; }
+  .results .r {
+    display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px; cursor: pointer;
+  }
+  .results .r:hover, .results .r.active { background: rgba(167,139,250,.14); }
+  .results .r small { color: var(--muted); margin-left: auto; font-size: 11px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px;
+    background: var(--panel-hi); border: 1px solid var(--stroke); color: var(--text);
+    font: 500 13px Inter; cursor: pointer; transition: all .2s;
+  }
+  .btn:hover { border-color: var(--stroke-hi); background: rgba(255,255,255,.09); }
+  .btn.primary {
+    background: linear-gradient(135deg, #7c3aed, #0891b2); border-color: transparent;
+    box-shadow: 0 8px 24px rgba(124,58,237,.35);
+  }
+  .btn.primary:hover { filter: brightness(1.1); }
+
+  /* ---------- Cards & grid ---------- */
+  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; }
+  .card {
+    position: relative; background: var(--panel); border: 1px solid var(--stroke);
+    border-radius: var(--radius); padding: 20px; backdrop-filter: blur(14px);
+    overflow: hidden; opacity: 0; transform: translateY(16px);
+    transition: border-color .3s;
+  }
+  .card.in { animation: rise .7s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+  .card:hover { border-color: var(--stroke-hi); }
+  .card::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: radial-gradient(600px circle at var(--mx, -100px) var(--my, -100px), rgba(167,139,250,.08), transparent 40%);
+  }
+  .card h3 {
+    margin: 0; font: 600 15px "Space Grotesk", sans-serif; letter-spacing: .2px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card .sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tag-pill {
+    font-size: 10.5px; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--stroke-hi);
+    color: var(--muted); text-transform: uppercase; letter-spacing: 1px;
+  }
+  .c12 { grid-column: span 12; } .c7 { grid-column: span 7; } .c6 { grid-column: span 6; }
+  .c5 { grid-column: span 5; } .c4 { grid-column: span 4; } .c3 { grid-column: span 3; }
+  .c2 { grid-column: span 2; }
+
+  /* ---------- KPIs ---------- */
+  .kpi { padding: 18px 18px 16px; }
+  .kpi .k-label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .kpi .k-ico {
+    width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c);
+  }
+  .kpi .k-val {
+    font: 700 38px "Space Grotesk", sans-serif; letter-spacing: -1px; margin-top: 10px; line-height: 1;
+    background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--c) 70%, #fff));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .kpi .k-sub { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .kpi .k-bar { height: 4px; border-radius: 4px; background: rgba(255,255,255,.06); margin-top: 12px; overflow: hidden; }
+  .kpi .k-bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--c); box-shadow: 0 0 12px var(--c); transition: width 1.6s cubic-bezier(.2,.8,.2,1); }
+  .kpi::before {
+    content: ""; position: absolute; top: 0; left: 18px; right: 18px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--c), transparent); opacity: .7;
+  }
+
+  /* ---------- Tree card ---------- */
+  .tree-card { padding: 0; height: 86vh; min-height: 680px; }
+  .tree-head {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 5; padding: 18px 20px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    background: linear-gradient(180deg, rgba(5,6,13,.85), transparent);
+    pointer-events: none;
+  }
+  .tree-head > * { pointer-events: auto; }
+  .tree-title h2 {
+    margin: 0; font: 700 22px "Space Grotesk", sans-serif;
+    background: linear-gradient(90deg, #fde68a, #f0abfc, #67e8f9);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .tree-title p { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .seg {
+    display: inline-flex; background: rgba(255,255,255,.05); border: 1px solid var(--stroke);
+    border-radius: 12px; padding: 3px;
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted); font: 500 12.5px Inter;
+    padding: 7px 12px; border-radius: 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: all .2s;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.on { background: rgba(255,255,255,.1); color: #fff; box-shadow: inset 0 0 0 1px var(--stroke-hi); }
+  .iconbtn {
+    width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; cursor: pointer;
+    background: rgba(255,255,255,.05); border: 1px solid var(--stroke); color: var(--text); transition: all .2s;
+  }
+  .iconbtn:hover { background: rgba(255,255,255,.1); border-color: var(--stroke-hi); }
+  #treeSvg { width: 100%; height: 100%; display: block; cursor: grab; }
+  #treeSvg:active { cursor: grabbing; }
+  .tree-foot {
+    position: absolute; left: 20px; bottom: 16px; z-index: 4; display: flex; gap: 16px; flex-wrap: wrap;
+    font-size: 12px; color: var(--muted); pointer-events: none;
+  }
+  .tree-foot span { display: inline-flex; align-items: center; gap: 7px; }
+  .swatch { width: 22px; height: 6px; border-radius: 6px; display: inline-block; }
+
+  .link { fill: none; stroke-linecap: round; transition: opacity .35s, stroke .35s; }
+  .link-glow { fill: none; stroke-linecap: round; opacity: .22; transition: opacity .35s; }
+  .node { cursor: pointer; transition: opacity .35s; }
+  .node .plate { transition: stroke .25s, fill .25s; }
+  .node:hover .plate { fill: rgba(30, 32, 60, .95); }
+  .node.sel .plate { stroke: #fff !important; stroke-width: 2; }
+  .sway { transform-box: fill-box; transform-origin: 50% 0; animation: sway var(--d, 5s) ease-in-out var(--dl, 0s) infinite alternate; }
+  @keyframes sway { from { transform: rotate(-2.4deg); } to { transform: rotate(2.4deg); } }
+  .dim { opacity: .1 !important; }
+  .flt { opacity: .07 !important; }
+  .hot { opacity: 1 !important; }
+  .ff { animation: ff var(--d) ease-in-out var(--dl) infinite; opacity: 0; }
+  @keyframes ff {
+    0% { opacity: 0; transform: translate(0, 0); }
+    40% { opacity: .95; }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)); }
+  }
+
+  /* ---------- Drawer ---------- */
+  .drawer {
+    position: absolute; top: 92px; right: 16px; bottom: 16px; width: 350px; z-index: 6;
+    background: rgba(12, 13, 26, .88); border: 1px solid var(--stroke-hi); border-radius: 18px;
+    backdrop-filter: blur(24px); padding: 20px; overflow: auto;
+    transform: translateX(calc(100% + 30px)); transition: transform .45s cubic-bezier(.2,.8,.2,1);
+    box-shadow: -20px 0 60px rgba(0,0,0,.45);
+  }
+  .drawer.open { transform: none; }
+  .drawer .close { position: absolute; top: 14px; right: 14px; }
+  .avatar {
+    width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center;
+    font: 700 22px "Space Grotesk"; color: #fff;
+  }
+  .p-name { font: 700 22px "Space Grotesk"; margin: 14px 0 2px; letter-spacing: -.3px; }
+  .p-alias { color: var(--amber); font-size: 13px; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .badge { font-size: 11px; padding: 4px 9px; border-radius: 99px; background: rgba(255,255,255,.07); border: 1px solid var(--stroke); }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0; }
+  .fact { background: rgba(255,255,255,.04); border: 1px solid var(--stroke); border-radius: 12px; padding: 10px; }
+  .fact b { display: block; font: 700 20px "Space Grotesk"; }
+  .fact span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+  .sec-title { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1.2px; margin: 16px 0 8px; }
+  .story {
+    background: linear-gradient(135deg, rgba(251,191,36,.12), rgba(244,114,182,.08));
+    border: 1px solid rgba(251,191,36,.25); border-radius: 12px; padding: 12px; font-size: 13px; line-height: 1.5;
+  }
+  .crumbs { display: flex; flex-direction: column; gap: 0; }
+  .crumb {
+    display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; cursor: pointer; position: relative;
+  }
+  .crumb:not(:last-child)::after {
+    content: ""; position: absolute; left: 4px; top: 22px; bottom: -8px; width: 1px; background: var(--stroke-hi);
+  }
+  .crumb:hover { color: #fff; }
+  .crumb.me { font-weight: 600; color: #fff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-size: 12px; padding: 6px 10px; border-radius: 10px; cursor: pointer;
+    background: rgba(255,255,255,.05); border: 1px solid var(--stroke); display: inline-flex; align-items: center; gap: 6px;
+    transition: all .2s;
+  }
+  .chip:hover { border-color: var(--stroke-hi); background: rgba(255,255,255,.1); }
+  .empty { color: var(--dim); font-size: 12.5px; }
+
+  /* ---------- Tooltip ---------- */
+  .tip {
+    position: fixed; z-index: 100; pointer-events: none; opacity: 0; transition: opacity .15s;
+    background: rgba(12, 13, 26, .95); border: 1px solid var(--stroke-hi); border-radius: 12px;
+    padding: 10px 12px; font-size: 12.5px; max-width: 260px; backdrop-filter: blur(16px);
+    box-shadow: 0 12px 40px rgba(0,0,0,.5);
+  }
+  .tip b { font-size: 13.5px; }
+  .tip .t-sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .tip .t-note { color: var(--amber); font-size: 11.5px; margin-top: 6px; }
+
+  /* ---------- Charts ---------- */
+  svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+  .axis text { fill: var(--muted); font: 11px Inter; }
+  .axis line, .axis path { stroke: rgba(255,255,255,.08); }
+  .legend-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--stroke); font-size: 13px; cursor: pointer; }
+  .legend-row:first-child { border-top: 0; }
+  .legend-row b { margin-left: auto; font-family: "Space Grotesk"; }
+  .legend-row small { color: var(--muted); width: 44px; text-align: right; }
+
+  .split { display: flex; height: 14px; border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.05); }
+  .split i { display: block; height: 100%; width: 0; transition: width 1.4s cubic-bezier(.2,.8,.2,1); }
+  .split-labels { display: flex; justify-content: space-between; margin: 10px 0 4px; }
+  .split-labels div b { font: 700 26px "Space Grotesk"; display: block; }
+  .split-labels div span { font-size: 12px; color: var(--muted); }
+
+  .insights { display: flex; flex-direction: column; gap: 10px; }
+  .insight {
+    display: flex; gap: 12px; padding: 12px; border-radius: 14px; font-size: 13px; line-height: 1.5;
+    background: rgba(255,255,255,.035); border: 1px solid var(--stroke); color: #cfd2e6;
+  }
+  .insight .ix {
+    flex: none; width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c); font: 700 12px "Space Grotesk";
+  }
+  .insight b { color: #fff; }
+
+  .timeline { display: flex; flex-direction: column; gap: 4px; }
+  .tl {
+    display: flex; gap: 14px; padding: 12px; border-radius: 14px; cursor: pointer; transition: background .2s;
+    align-items: flex-start;
+  }
+  .tl:hover { background: rgba(255,255,255,.05); }
+  .tl .ico {
+    flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--c);
+    box-shadow: 0 0 20px color-mix(in srgb, var(--c) 25%, transparent);
+  }
+  .tl h4 { margin: 0; font: 600 14px "Space Grotesk"; }
+  .tl p { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .tl .arrow { margin-left: auto; color: var(--dim); align-self: center; transition: transform .2s, color .2s; }
+  .tl:hover .arrow { transform: translateX(3px); color: #fff; }
+
+  .gaps { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .gap { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #cfd2e6; padding: 6px 0; border-top: 1px dashed var(--stroke); }
+  .gap:first-child { border-top: 0; }
+  .gap i { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 8px var(--amber); flex: none; }
+
+  /* ---------- Devta ---------- */
+  .devta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .shrine {
+    position: relative; padding: 26px 20px 22px; border-radius: 18px; text-align: center; overflow: hidden;
+    background: radial-gradient(circle at 50% 0%, rgba(251,191,36,.18), transparent 65%), rgba(255,255,255,.03);
+    border: 1px solid rgba(251,191,36,.22); transition: transform .3s, box-shadow .3s;
+  }
+  .shrine:hover { transform: translateY(-4px); box-shadow: 0 20px 50px rgba(251,191,36,.12); }
+  .shrine h4 { margin: 14px 0 2px; font: 700 22px "Space Grotesk"; color: #fde68a; letter-spacing: .5px; }
+  .shrine p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .flame { animation: flicker 1.8s ease-in-out infinite alternate; transform-origin: 50% 90%; filter: drop-shadow(0 0 14px rgba(251,191,36,.8)); }
+  @keyframes flicker {
+    0% { transform: scale(1, 1) rotate(-1deg); }
+    50% { transform: scale(.94, 1.06) rotate(1.5deg); }
+    100% { transform: scale(1.03, .97) rotate(-.5deg); }
+  }
+
+  footer { text-align: center; color: var(--dim); font-size: 12px; margin-top: 30px; }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 30px); opacity: 0; z-index: 120;
+    background: rgba(14, 15, 28, .95); border: 1px solid var(--stroke-hi); padding: 10px 16px; border-radius: 12px;
+    font-size: 13px; transition: all .3s; backdrop-filter: blur(14px);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 1280px) {
+    .c3, .c4, .c5 { grid-column: span 6; }
+    .c2 { grid-column: span 4; }
+    .c7 { grid-column: span 12; }
+  }
+  @media (max-width: 820px) {
+    .c2, .c3, .c4, .c5, .c6, .c7 { grid-column: span 12; }
+    .search input { width: 220px; }
+    .devta-grid { grid-template-columns: 1fr; }
+    .drawer { width: calc(100% - 32px); }
+  }
+</style>
+</head>
+<body>
+<div class="aurora"><span class="a1"></span><span class="a2"></span><span class="a3"></span></div>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="brand-logo">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
+          <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c4b5fd"/><stop offset="1" stop-color="#67e8f9"/></linearGradient></defs>
+          <path d="M12 22v-7M12 15l-5-4M12 15l5-4M12 11V6M7 11l-3-3M17 11l3-3" stroke="url(#lg)" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="12" cy="4" r="2" fill="#fde68a"/><circle cx="4" cy="7" r="1.6" fill="#f0abfc"/><circle cx="20" cy="7" r="1.6" fill="#67e8f9"/>
+        </svg>
+      </div>
+      <div>
+        <div class="eyebrow">Family Intelligence</div>
+        <h1>The Negi Lineage</h1>
+        <p>Four generations descending from Bhawaan Singh Negi</p>
+      </div>
+    </div>
+    <div class="actions">
+      <div class="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="search" placeholder="Search a family member…" autocomplete="off">
+        <kbd>/</kbd>
+        <div class="results" id="results"></div>
+      </div>
+      <button class="btn" onclick="resetAll()">Reset view</button>
+      <button class="btn primary" onclick="document.getElementById('treeCard').scrollIntoView({behavior:'smooth',block:'center'})">Explore tree</button>
+    </div>
+  </header>
+
+  <div class="grid" id="kpis"></div>
+
+  <div class="grid" style="margin-top:18px">
+    <section class="card c12 tree-card" id="treeCard">
+      <div class="tree-head">
+        <div class="tree-title">
+          <h2>The Family Tree</h2>
+          <p>Scroll to zoom · Drag to pan · Hover a name to trace their line · Click to open a profile</p>
+        </div>
+        <div class="controls">
+          <div class="seg" id="segGender">
+            <button class="on" data-v="all">Everyone</button>
+            <button data-v="m"><span class="dot" style="background:var(--male)"></span>Male</button>
+            <button data-v="f"><span class="dot" style="background:var(--female)"></span>Female</button>
+          </div>
+          <div class="seg" id="segLine">
+            <button class="on" data-v="all">All lines</button>
+            <button data-v="A"><span class="dot" style="background:var(--a1)"></span>Par Dadi 1</button>
+            <button data-v="B"><span class="dot" style="background:var(--b1)"></span>Par Dadi 2</button>
+          </div>
+          <div class="iconbtn" title="Zoom in" onclick="zoomBy(1.3)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+          <div class="iconbtn" title="Zoom out" onclick="zoomBy(1/1.3)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></div>
+          <div class="iconbtn" title="Fit to screen" onclick="fitTree()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></div>
+          <div class="iconbtn" title="Full screen" onclick="toggleFull()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H3v5M21 8V3h-5M3 16v5h5M16 21h5v-5"/></svg></div>
+        </div>
+      </div>
+      <svg id="treeSvg"></svg>
+      <div class="tree-foot">
+        <span><i class="swatch" style="background:linear-gradient(90deg,var(--a1),var(--a2))"></i>Par Dadi 1 line</span>
+        <span><i class="swatch" style="background:linear-gradient(90deg,var(--b1),var(--b2))"></i>Par Dadi 2 line</span>
+        <span><span class="dot" style="background:var(--male)"></span>Male</span>
+        <span><span class="dot" style="background:var(--female)"></span>Female</span>
+        <span><span class="dot" style="background:var(--amber)"></span>Has a story</span>
+      </div>
+      <aside class="drawer" id="drawer"></aside>
+    </section>
+
+    <section class="card c5">
+      <div class="card-head">
+        <div><h3>Lineage Sunburst</h3><div class="sub">Each ring is a generation. Click a slice to zoom in, click the centre to zoom out.</div></div>
+        <span class="tag-pill">Interactive</span>
+      </div>
+      <div id="sunburst"></div>
+    </section>
+
+    <section class="card c4">
+      <div class="card-head">
+        <div><h3>Generation Profile</h3><div class="sub">Blood relatives and spouses who married in, per generation</div></div>
+      </div>
+      <div id="genChart"></div>
+    </section>
+
+    <section class="card c3">
+      <div class="card-head">
+        <div><h3>Key Insights</h3><div class="sub">Worked out from the family data</div></div>
+      </div>
+      <div class="insights" id="insights"></div>
+    </section>
+
+    <section class="card c3">
+      <div class="card-head">
+        <div><h3>Gender Mix</h3><div class="sub">Blood descendants · click to filter the tree</div></div>
+      </div>
+      <div id="donut"></div>
+      <div id="donutLegend"></div>
+    </section>
+
+    <section class="card c5">
+      <div class="card-head">
+        <div><h3>Lineage Split</h3><div class="sub">Descendants through each Par Dadi, generation by generation</div></div>
+      </div>
+      <div class="split-labels" id="splitLabels"></div>
+      <div class="split" id="splitBar"></div>
+      <div id="butterfly" style="margin-top:18px"></div>
+    </section>
+
+    <section class="card c4">
+      <div class="card-head">
+        <div><h3>Record Completeness</h3><div class="sub">How many people in the record have a known name</div></div>
+      </div>
+      <div id="gauge"></div>
+      <div class="sec-title" style="margin-top:4px">Missing names</div>
+      <div class="gaps" id="gaps"></div>
+    </section>
+
+    <section class="card c7">
+      <div class="card-head">
+        <div><h3>Family Size Ranking</h3><div class="sub">Children per family · click a bar to find that family in the tree</div></div>
+      </div>
+      <div id="ranking"></div>
+    </section>
+
+    <section class="card c5">
+      <div class="card-head">
+        <div><h3>Stories &amp; Notable Lives</h3><div class="sub">Click a story to find the person in the tree</div></div>
+      </div>
+      <div class="timeline" id="stories"></div>
+    </section>
+
+    <section class="card c12">
+      <div class="card-head">
+        <div><h3>Kul Devta</h3><div class="sub">The family's guardian deities</div></div>
+      </div>
+      <div class="devta-grid" id="devta"></div>
+    </section>
+  </div>
+
+  <footer>The Negi Lineage · Made with love for the family</footer>
+</div>
+
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   DATA
+   g: "m" | "f"   count: group size   unnamed: name not known
+   story: quake | saint | memorial | abroad | alias | eldest
+   ========================================================= */
+const DATA = {
+  name: "Bhawaan Singh Negi", role: "Par Dada · Patriarch", g: "m",
+  children: [
+    {
+      name: "Par Dadi 1", role: "First wife", g: "f", unnamed: true,
+      children: [
+        { name: "Sharda Devi", g: "f", story: "quake",
+          note: "She and her husband died in the Quetta earthquake.",
+          spouse: "Husband (name not recorded)", spouseUnnamed: true },
+        { name: "Santa Devi", g: "f",
+          children: [ { name: "3 Sons", g: "m", count: 3, unnamed: true, note: "Santa Devi had three sons; their names are not recorded yet." } ] },
+        { name: "Bhoopal Singh Negi", g: "m",
+          children: [
+            { name: "Sampati Devi", g: "f" },
+            { name: "VS Negi", g: "m" },
+            { name: "Rukmani Devi", g: "f" },
+            { name: "DS Negi", g: "m" },
+            { name: "Sunita Rawat", g: "f" },
+            { name: "Rajni Rawat", g: "f" }
+          ] },
+        { name: "Kesar Singh Negi", g: "m", spouse: "Pavitra Devi",
+          children: [
+            { name: "Kalpati Devi", g: "f" },
+            { name: "Arjun Singh Negi", g: "m" },
+            { name: "Mahima Devi", g: "f" },
+            { name: "Vidya", g: "f" },
+            { name: "Dharampal", g: "m", story: "abroad", note: "Lives in Vietnam." },
+            { name: "Chaya", g: "f" }
+          ] },
+        { name: "Bhudh Singh Negi", g: "m", story: "saint", note: "Left home and became a saint; was never heard from again." },
+        { name: "Unnamed Son", g: "m", unnamed: true, story: "memorial", note: "Died young, at the age of 26–27." }
+      ]
+    },
+    {
+      name: "Par Dadi 2", role: "Second wife", g: "f", unnamed: true,
+      children: [
+        { name: "Kunwar Singh Negi", g: "m", spouse: "Keedi",
+          children: [
+            { name: "Satpal", g: "m",
+              children: [
+                { name: "Ashish", g: "m" },
+                { name: "Vipin", g: "m", story: "eldest", note: "The eldest of Satpal's sons." },
+                { name: "Dheeraj", g: "m" }
+              ] },
+            { name: "Usha", g: "f" }
+          ] },
+        { name: "Gyan Singh Negi", g: "m", alias: "Gandhi Chacha", story: "alias",
+          note: "Lovingly known as \"Gandhi Chacha\".",
+          spouse: "Daughter of the Unthya family", spouseUnnamed: true,
+          children: [
+            { name: "Asha", g: "f" },
+            { name: "Rampal", g: "m" },
+            { name: "Laxman", g: "m" },
+            { name: "Urmila", g: "f" },
+            { name: "Bhartu", g: "m" }
+          ] },
+        { name: "Kaushalya Devi", g: "f", spouse: "Bhagat Singh",
+          children: [ { name: "Rajhans", g: "m", alias: "Pappu", story: "alias", note: "Known at home as \"Pappu\"." } ] }
+      ]
+    }
+  ]
+};
+
+const DEVTA = [
+  { name: "Narsingh", sub: "Narsingh Devta" },
+  { name: "Bhairo", sub: "Bhairo Devta" },
+  { name: "Goril", sub: "Goril Devta · Kali putra" }
+];
+
+/* =========================================================
+   MODEL & STATS
+   ========================================================= */
+const LINE = { A: ["#c084fc", "#f472b6"], B: ["#22d3ee", "#34d399"] };
+const GC = { m: "#38bdf8", f: "#f472b6" };
+const ROMAN = ["", "I", "II", "III", "IV", "V"];
+const GEN_NAME = { 1: "Patriarch", 2: "Children", 3: "Grandchildren", 4: "Great-grandchildren" };
+const sum = (arr, f) => arr.reduce((s, d) => s + f(d), 0);
+
+const root = d3.hierarchy(DATA);
+root.descendants().forEach((d, i) => {
+  d.uid = "n" + i;
+  d.cnt = d.data.count || 1;
+  d.gen = Math.max(1, d.depth);
+  d.lineage = d.depth === 0 ? null : (d.ancestors().find(a => a.depth === 1).data.name === "Par Dadi 1" ? "A" : "B");
+  d.leafCnt = sum(d.leaves(), l => l.data.count || 1);
+});
+const byId = new Map(root.descendants().map(d => [d.uid, d]));
+
+function lineColor(lin, depth) {
+  if (!lin) return "#fbbf24";
+  return d3.interpolateRgb(LINE[lin][0], LINE[lin][1])(Math.min(1, Math.max(0, (depth - 1) / 3)));
+}
+function relation(d) {
+  if (d.depth === 0) return "Patriarch";
+  if (d.depth === 1) return d.data.role;
+  const m = d.data.g === "m";
+  const r = { 2: m ? "Son" : "Daughter", 3: m ? "Grandson" : "Granddaughter", 4: m ? "Great-grandson" : "Great-granddaughter" }[d.depth];
+  return d.cnt > 1 ? r + "s" : r;
+}
+const lineName = l => l === "A" ? "Par Dadi 1 line" : l === "B" ? "Par Dadi 2 line" : "Root";
+const descCount = d => sum(d.descendants(), x => x.cnt) - d.cnt;
+
+const desc = root.descendants().filter(d => d.depth >= 2);
+const wives = root.children;
+const spouseRecs = desc.filter(d => d.data.spouse);
+const S = {};
+S.descendants = sum(desc, d => d.cnt);
+S.people = 1 + S.descendants + wives.length + spouseRecs.length;
+S.male = sum(desc.filter(d => d.data.g === "m"), d => d.cnt);
+S.female = sum(desc.filter(d => d.data.g === "f"), d => d.cnt);
+S.gens = [1, 2, 3, 4].map(g => {
+  const nodes = g === 1 ? [root] : desc.filter(d => d.gen === g);
+  return {
+    gen: g,
+    blood: sum(nodes, d => d.cnt),
+    spouses: g === 1 ? wives.length : nodes.filter(d => d.data.spouse).length,
+    m: sum(nodes.filter(d => d.data.g === "m"), d => d.cnt),
+    f: sum(nodes.filter(d => d.data.g === "f"), d => d.cnt)
+  };
+});
+S.families = root.descendants().filter(d => d.depth >= 1 && d.children).map(d => ({
+  name: d.depth === 1 ? `${d.data.name} & Bhawaan Singh` : d.data.name,
+  kids: sum(d.children, c => c.cnt), node: d, lineage: d.lineage,
+  names: d.children.map(c => c.data.name)
+})).sort((a, b) => b.kids - a.kids || a.name.localeCompare(b.name));
+S.avgKids = S.descendants / S.families.length;
+S.A = sum(desc.filter(d => d.lineage === "A"), d => d.cnt);
+S.B = sum(desc.filter(d => d.lineage === "B"), d => d.cnt);
+S.gaps = [
+  ...wives.map(w => ({ label: `${w.data.name} (${w.data.role.toLowerCase()} of Bhawaan Singh)`, n: 1, node: w })),
+  ...desc.filter(d => d.data.unnamed).map(d => ({
+    label: d.cnt > 1 ? `${d.parent.data.name}'s ${d.cnt} sons` : `${relation(d)} of ${d.parent.data.name}`, n: d.cnt, node: d })),
+  ...spouseRecs.filter(d => d.data.spouseUnnamed).map(d => ({
+    label: `${d.data.name}'s ${d.data.g === "f" ? "husband" : "wife"}`, n: 1, node: d }))
+];
+S.unnamed = sum(S.gaps, g => g.n);
+S.named = S.people - S.unnamed;
+
+/* =========================================================
+   UTILITIES
+   ========================================================= */
+const tipEl = document.getElementById("tip");
+function showTip(html, e) {
+  tipEl.innerHTML = html; tipEl.style.opacity = 1; moveTip(e);
+}
+function moveTip(e) {
+  const pad = 16, w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if (x + w > innerWidth - 10) x = e.clientX - w - pad;
+  if (y + h > innerHeight - 10) y = e.clientY - h - pad;
+  tipEl.style.left = x + "px"; tipEl.style.top = y + "px";
+}
+function hideTip() { tipEl.style.opacity = 0; }
+function personTip(d) {
+  const kids = d.children ? sum(d.children, c => c.cnt) : 0;
+  return `<b>${d.data.name}</b>${d.data.alias ? ` <span style="color:var(--amber)">“${d.data.alias}”</span>` : ""}
+    <div class="t-sub">${relation(d)} · ${d.depth ? lineName(d.lineage) : "Head of the family"} · Gen ${ROMAN[d.gen]}</div>
+    ${d.data.spouse ? `<div class="t-sub">Spouse: ${d.data.spouse}</div>` : ""}
+    ${kids ? `<div class="t-sub">${kids} ${kids > 1 ? "children" : "child"} · ${descCount(d)} descendants</div>` : ""}
+    ${d.data.note ? `<div class="t-note">${d.data.note}</div>` : ""}`;
+}
+function countUp(el, to, dur = 1500, fmt = v => Math.round(v)) {
+  const t0 = performance.now();
+  (function f(t) {
+    const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 4);
+    el.textContent = fmt(to * e);
+    if (p < 1) requestAnimationFrame(f);
+  })(t0);
+}
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200);
+}
+const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join("").toUpperCase();
+const measure = (() => {
+  const c = document.createElement("canvas").getContext("2d");
+  return (txt, font) => { c.font = font; return c.measureText(txt).width; };
+})();
+
+const io = new IntersectionObserver(entries => {
+  entries.forEach(en => {
+    if (!en.isIntersecting) return;
+    en.target.classList.add("in");
+    if (en.target._onShow) { en.target._onShow(); en.target._onShow = null; }
+    io.unobserve(en.target);
+  });
+}, { threshold: 0.15 });
+function whenVisible(el, fn) { el._onShow = fn; }
+
+document.addEventListener("mousemove", e => {
+  const card = e.target.closest && e.target.closest(".card");
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty("--mx", (e.clientX - r.left) + "px");
+  card.style.setProperty("--my", (e.clientY - r.top) + "px");
+});
+
+/* =========================================================
+   KPIs
+   ========================================================= */
+function renderKPIs() {
+  const largest = S.families[0].kids;
+  const ties = S.families.filter(f => f.kids === largest).length;
+  const items = [
+    { label: "People recorded", val: S.people, sub: `including ${wives.length + spouseRecs.length} spouses`, c: "#a78bfa", bar: 1,
+      ico: '<path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8"/>' },
+    { label: "Blood descendants", val: S.descendants, sub: "of Bhawaan Singh Negi", c: "#22d3ee", bar: S.descendants / S.people,
+      ico: '<path d="M12 2.7C9 6 6 9.5 6 13a6 6 0 0 0 12 0c0-3.5-3-7-6-10.3z"/>' },
+    { label: "Generations", val: S.gens.length, sub: "Gen I → Gen IV", c: "#f472b6", bar: 1,
+      ico: '<path d="M3 21h18M5 21V10M10 21V6M15 21V13M20 21V3"/>' },
+    { label: "Families", val: S.families.length, sub: `avg ${S.avgKids.toFixed(1)} children each`, c: "#34d399", bar: S.avgKids / largest,
+      ico: '<path d="M3 11l9-8 9 8M5 10v10h14V10"/>' },
+    { label: "Largest family", val: largest, sub: `${ties} families tied at ${largest} children`, c: "#fbbf24", bar: 1,
+      ico: '<path d="M3 18h18l-2-10-5 4-2-6-2 6-5-4z"/>' },
+    { label: "Sons : Daughters", val: S.male, val2: S.female, sub: `${Math.round(S.male / S.descendants * 100)}% male among descendants`, c: "#38bdf8", bar: S.male / S.descendants,
+      ico: '<circle cx="9" cy="9" r="5"/><path d="M13 13l7 7M16 20h4v-4"/>' }
+  ];
+  const wrap = d3.select("#kpis");
+  items.forEach((k, i) => {
+    const el = wrap.append("div").attr("class", "card kpi c2").style("--c", k.c).style("animation-delay", i * 70 + "ms");
+    el.html(`
+      <div class="k-label"><span class="k-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${k.ico}</svg></span>${k.label}</div>
+      <div class="k-val"><span class="v1">0</span>${k.val2 !== undefined ? '<span style="opacity:.5"> : </span><span class="v2">0</span>' : ""}</div>
+      <div class="k-sub">${k.sub}</div>
+      <div class="k-bar"><i></i></div>`);
+    const node = el.node();
+    io.observe(node);
+    whenVisible(node, () => {
+      countUp(node.querySelector(".v1"), k.val);
+      if (k.val2 !== undefined) countUp(node.querySelector(".v2"), k.val2);
+      setTimeout(() => node.querySelector(".k-bar i").style.width = (k.bar * 100) + "%", 120);
+    });
+  });
+}
+
+/* =========================================================
+   THE BIG TREE
+   ========================================================= */
+let svgT, zoomG, zoomBeh, nodeSel, linkSel, glowSel, selected = null, hovered = null;
+const filt = { g: "all", lin: "all" };
+
+function renderTree() {
+  const SPAN = Math.PI * 0.94;
+  const RD = [0, 250, 510, 740];
+  const RLEAF = 930, STAG = 95;
+  d3.cluster().size([SPAN, 1]).separation((a, b) => a.parent === b.parent ? 1 : 1.35)(root);
+  root.leaves().forEach((l, i) => l.stag = i % 2);
+  root.each(d => {
+    const a = d.x - SPAN / 2;
+    const r = d.depth === 0 ? 0 : d.children ? RD[d.depth] : RLEAF + d.stag * STAG;
+    d.px = r * Math.sin(a); d.py = -r * Math.cos(a);
+  });
+
+  svgT = d3.select("#treeSvg");
+  const defs = svgT.append("defs");
+  defs.html(`
+    <linearGradient id="trunkGrad" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#140f24"/><stop offset=".55" stop-color="#3b1f6b"/><stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="trunkShine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".35" stop-color="#fff" stop-opacity=".18"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="groundGlow"><stop offset="0" stop-color="#7c3aed" stop-opacity=".55"/><stop offset=".5" stop-color="#0891b2" stop-opacity=".15"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+    <radialGradient id="canopyGlow"><stop offset="0" stop-color="#a78bfa" stop-opacity=".16"/><stop offset=".6" stop-color="#22d3ee" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fde68a"/><stop offset=".5" stop-color="#fbbf24"/><stop offset="1" stop-color="#f0abfc"/>
+    </linearGradient>
+    <linearGradient id="plaqueStroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#c084fc"/>
+    </linearGradient>
+    <filter id="blurGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="orbGlow" x="-200%" y="-200%" width="500%" height="500%">
+      <feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>`);
+
+  zoomG = svgT.append("g");
+  const world = zoomG.append("g");
+
+  world.append("circle").attr("cx", 0).attr("cy", -200).attr("r", 1150).attr("fill", "url(#canopyGlow)");
+  world.append("ellipse").attr("cx", 0).attr("cy", 400).attr("rx", 560).attr("ry", 46).attr("fill", "url(#groundGlow)");
+
+  // Trunk & roots
+  const trunk = world.append("g").attr("class", "trunk");
+  [[-50, 380, -190, 420], [-30, 385, -110, 440], [40, 382, 170, 425], [20, 388, 95, 445], [0, 390, -20, 448]].forEach(([x1, y1, x2, y2]) => {
+    trunk.append("path").attr("d", `M${x1},${y1 - 30} C${x1},${y1} ${(x1 + x2) / 2},${y2 - 10} ${x2},${y2}`)
+      .attr("stroke", "#2a1b4a").attr("stroke-width", 9).attr("fill", "none").attr("stroke-linecap", "round");
+  });
+  const trunkPath = "M-70,392 C-40,330 -34,180 -18,0 L18,0 C34,180 40,330 70,392 Z";
+  trunk.append("path").attr("d", trunkPath).attr("fill", "url(#trunkGrad)");
+  trunk.append("path").attr("d", trunkPath).attr("fill", "url(#trunkShine)");
+  [[-14, 60, -20, 330], [6, 40, 12, 360], [-4, 120, -8, 300]].forEach(([x1, y1, x2, y2]) => {
+    trunk.append("path").attr("d", `M${x1},${y1} C${x1 - 6},${(y1 + y2) / 2} ${x2 + 6},${(y1 + y2) / 2} ${x2},${y2}`)
+      .attr("stroke", "rgba(255,255,255,.07)").attr("stroke-width", 2).attr("fill", "none");
+  });
+
+  // Branches
+  const links = root.links();
+  const bw = l => 2 + Math.sqrt(l.target.leafCnt) * 2.6;
+  const bpath = l => {
+    const s = l.source, t = l.target;
+    return `M${s.px},${s.py} C${s.px},${s.py + (t.py - s.py) * 0.65} ${s.px + (t.px - s.px) * 0.55},${t.py} ${t.px},${t.py}`;
+  };
+  const bcol = l => lineColor(l.target.lineage, l.target.depth);
+
+  glowSel = world.append("g").attr("filter", "url(#blurGlow)").selectAll("path").data(links).join("path")
+    .attr("class", "link-glow").attr("d", bpath).attr("stroke", bcol).attr("stroke-width", l => bw(l) + 10);
+  linkSel = world.append("g").selectAll("path").data(links).join("path")
+    .attr("class", "link").attr("d", bpath).attr("stroke", bcol).attr("stroke-width", bw);
+
+  // Fireflies
+  const ffG = world.append("g");
+  for (let i = 0; i < 70; i++) {
+    const a = (Math.random() - 0.5) * Math.PI * 1.05, r = 200 + Math.random() * 950;
+    ffG.append("circle").attr("class", "ff")
+      .attr("cx", r * Math.sin(a)).attr("cy", -r * Math.cos(a)).attr("r", 1.2 + Math.random() * 2.2)
+      .attr("fill", Math.random() > .5 ? "#bef264" : "#67e8f9")
+      .attr("style", `--d:${4 + Math.random() * 6}s;--dl:${-Math.random() * 8}s;--tx:${(Math.random() - .5) * 60}px;--ty:${-20 - Math.random() * 50}px;filter:drop-shadow(0 0 4px currentColor)`);
+  }
+
+  // Root orb
+  const rootG = world.append("g").attr("class", "node root-node").datum(root);
+  rootG.append("circle").attr("r", 16).attr("fill", "none").attr("stroke", "#fbbf24").attr("stroke-width", 2)
+    .html('<animate attributeName="r" values="16;46" dur="2.6s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0" dur="2.6s" repeatCount="indefinite"/>');
+  rootG.append("circle").attr("r", 15).attr("fill", "#fbbf24").attr("filter", "url(#orbGlow)");
+  rootG.append("circle").attr("r", 6).attr("fill", "#fff7d6");
+
+  // Plaque on the trunk
+  const plaque = world.append("g").attr("class", "node plaque-node").datum(root).attr("transform", "translate(0,175)");
+  const pw = Math.max(330, measure("BHAWAAN SINGH NEGI", "700 26px 'Space Grotesk'") + 70);
+  plaque.append("rect").attr("class", "plate").attr("x", -pw / 2).attr("y", -42).attr("width", pw).attr("height", 84).attr("rx", 18)
+    .attr("fill", "rgba(10,10,24,.82)").attr("stroke", "url(#plaqueStroke)").attr("stroke-width", 1.5);
+  plaque.append("text").attr("text-anchor", "middle").attr("y", -14).attr("fill", "#fbbf24")
+    .style("font", "600 10px Inter").style("letter-spacing", "3px").text("PAR DADA · PATRIARCH");
+  plaque.append("text").attr("text-anchor", "middle").attr("y", 16).attr("fill", "url(#goldGrad)")
+    .style("font", "700 26px 'Space Grotesk'").style("letter-spacing", "1.5px").text("BHAWAAN SINGH NEGI");
+  plaque.append("text").attr("text-anchor", "middle").attr("y", 33).attr("fill", "#8a8fa8")
+    .style("font", "11px Inter").text(`${S.descendants} descendants · ${S.gens.length} generations`);
+
+  // Hanging name tags
+  const TH = 16;
+  const people = root.descendants().filter(d => d.depth >= 1);
+  nodeSel = world.append("g").selectAll("g").data(people).join("g")
+    .attr("class", "node person").attr("transform", d => `translate(${d.px},${d.py})`);
+
+  nodeSel.append("circle").attr("r", d => d.depth === 1 ? 11 : d.children ? 7 : 4.5)
+    .attr("fill", d => lineColor(d.lineage, d.depth)).attr("filter", "url(#orbGlow)");
+
+  const sway = nodeSel.append("g").attr("class", "sway")
+    .attr("style", () => `--d:${3.6 + Math.random() * 2.8}s;--dl:${-Math.random() * 5}s`);
+
+  sway.each(function (d) {
+    const g = d3.select(this);
+    const big = d.depth === 1;
+    const nameFont = big ? "700 17px 'Space Grotesk'" : "600 14px Inter";
+    const subFont = "500 10.5px Inter";
+    const sub = d.data.alias ? `“${d.data.alias}”` : (big ? d.data.role : relation(d));
+    const w = 34 + Math.max(measure(d.data.name, nameFont), measure(sub, subFont)) + (d.cnt > 1 || d.data.note ? 16 : 0);
+    const h = big ? 50 : 44;
+    const x0 = -w / 2;
+    const accent = d.depth === 1 ? lineColor(d.lineage, 1) : GC[d.data.g];
+
+    g.append("line").attr("x1", 0).attr("y1", 0).attr("x2", 0).attr("y2", TH)
+      .attr("stroke", "rgba(255,255,255,.4)").attr("stroke-width", 1.2);
+    g.append("rect").attr("class", "plate").attr("x", x0).attr("y", TH).attr("width", w).attr("height", h).attr("rx", 12)
+      .attr("fill", "rgba(12,13,28,.88)").attr("stroke", accent).attr("stroke-opacity", .55).attr("stroke-width", 1.2);
+    g.append("rect").attr("x", x0 + 8).attr("y", TH + 10).attr("width", 3).attr("height", h - 20).attr("rx", 2).attr("fill", accent);
+    g.append("text").attr("x", x0 + 20).attr("y", TH + (big ? 24 : 20)).attr("fill", d.data.unnamed ? "#b8bcd4" : "#fff")
+      .style("font", nameFont).style("font-style", d.data.unnamed ? "italic" : null).text(d.data.name);
+    g.append("text").attr("x", x0 + 20).attr("y", TH + (big ? 39 : 34))
+      .attr("fill", d.data.alias ? "#fbbf24" : "#8a8fa8").style("font", subFont).text(sub);
+    if (d.data.note) {
+      g.append("circle").attr("cx", x0 + w - 9).attr("cy", TH + 9).attr("r", 3.5).attr("fill", "#fbbf24").attr("filter", "url(#orbGlow)");
+    }
+    if (d.cnt > 1) {
+      g.append("text").attr("x", x0 + w - 10).attr("y", TH + h - 9).attr("text-anchor", "end")
+        .attr("fill", "#67e8f9").style("font", "700 10px Inter").text("×" + d.cnt);
+    }
+  });
+
+  // Interactions
+  const allNodes = world.selectAll(".node");
+  allNodes
+    .on("mouseenter", (e, d) => { hovered = d; showTip(personTip(d), e); highlight(d); })
+    .on("mousemove", moveTip)
+    .on("mouseleave", () => { hovered = null; hideTip(); highlight(selected); })
+    .on("click", (e, d) => { e.stopPropagation(); focusNode(d, false); });
+  svgT.on("click", () => clearSelection());
+
+  zoomBeh = d3.zoom().scaleExtent([0.12, 4]).on("zoom", e => zoomG.attr("transform", e.transform));
+  svgT.call(zoomBeh).on("dblclick.zoom", null);
+
+  // Growth animation
+  linkSel.each(function () {
+    const L = this.getTotalLength();
+    d3.select(this).attr("stroke-dasharray", `${L} ${L}`).attr("stroke-dashoffset", L);
+  });
+  linkSel.transition().delay(l => 250 + (l.target.depth - 1) * 420).duration(1000).ease(d3.easeCubicOut)
+    .attr("stroke-dashoffset", 0).on("end", function () { d3.select(this).attr("stroke-dasharray", null); });
+  glowSel.style("opacity", 0).transition().delay(l => 600 + (l.target.depth - 1) * 420).duration(900).style("opacity", null);
+  nodeSel.style("opacity", 0).transition().delay(d => 650 + (d.depth - 1) * 420 + Math.random() * 200).duration(600)
+    .style("opacity", null);
+  plaque.style("opacity", 0).transition().delay(150).duration(800).style("opacity", null);
+
+  fitTree(0);
+}
+
+function fitTree(dur = 800) {
+  const pts = root.descendants();
+  const x0 = d3.min(pts, d => d.px) - 90, x1 = d3.max(pts, d => d.px) + 90;
+  const y0 = d3.min(pts, d => d.py) - 10, y1 = 440;
+  const W = svgT.node().clientWidth, H = svgT.node().clientHeight;
+  const top = 90, bottom = 40;
+  const s = Math.min(W / (x1 - x0), (H - top - bottom) / (y1 - y0)) * 0.97;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const t = d3.zoomIdentity.translate(W / 2 - cx * s, top + (H - top - bottom) / 2 - cy * s).scale(s);
+  (dur ? svgT.transition().duration(dur) : svgT).call(zoomBeh.transform, t);
+}
+function zoomBy(k) { svgT.transition().duration(350).call(zoomBeh.scaleBy, k); }
+function toggleFull() {
+  const el = document.getElementById("treeCard");
+  if (!document.fullscreenElement) el.requestFullscreen && el.requestFullscreen();
+  else document.exitFullscreen();
+}
+document.addEventListener("fullscreenchange", () => setTimeout(() => fitTree(), 150));
+
+function highlight(d) {
+  if (!d) {
+    nodeSel.classed("dim", false).classed("hot", false);
+    linkSel.classed("dim", false); glowSel.classed("dim", false);
+    d3.selectAll(".plaque-node, .root-node").classed("dim", false);
+    return;
+  }
+  const set = new Set([...d.ancestors(), ...d.descendants()]);
+  nodeSel.classed("dim", n => !set.has(n)).classed("hot", n => set.has(n));
+  const off = l => !(set.has(l.source) && set.has(l.target));
+  linkSel.classed("dim", off); glowSel.classed("dim", off);
+}
+
+function applyFilter() {
+  const ok = d => (filt.g === "all" || d.data.g === filt.g) && (filt.lin === "all" || d.lineage === filt.lin);
+  nodeSel.classed("flt", d => !ok(d));
+  const lok = l => filt.lin === "all" || l.target.lineage === filt.lin;
+  linkSel.classed("flt", l => !lok(l)); glowSel.classed("flt", l => !lok(l));
+}
+function setSeg(id, v) {
+  document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle("on", b.dataset.v === v));
+}
+function setGenderFilter(v) { filt.g = v; setSeg("segGender", v); applyFilter(); }
+function setLineFilter(v) { filt.lin = v; setSeg("segLine", v); applyFilter(); }
+document.querySelectorAll("#segGender button").forEach(b => b.onclick = () => setGenderFilter(b.dataset.v));
+document.querySelectorAll("#segLine button").forEach(b => b.onclick = () => setLineFilter(b.dataset.v));
+
+function focusNode(d, scroll = true) {
+  const go = () => {
+    selected = d;
+    nodeSel.classed("sel", n => n === d);
+    highlight(d);
+    openDrawer(d);
+    const W = svgT.node().clientWidth, H = svgT.node().clientHeight;
+    const s = Math.max(0.9, d3.zoomTransform(svgT.node()).k);
+    const cx = d.depth === 0 ? 0 : d.px, cy = d.depth === 0 ? 100 : d.py + 40;
+    const usable = W > 900 ? W - 380 : W;
+    svgT.transition().duration(900).ease(d3.easeCubicInOut)
+      .call(zoomBeh.transform, d3.zoomIdentity.translate(usable / 2 - cx * s, H / 2 + 30 - cy * s).scale(s));
+  };
+  if (scroll) {
+    document.getElementById("treeCard").scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(go, 450);
+  } else go();
+}
+function clearSelection() {
+  selected = null;
+  nodeSel.classed("sel", false);
+  highlight(null);
+  document.getElementById("drawer").classList.remove("open");
+}
+function resetAll() {
+  clearSelection(); setGenderFilter("all"); setLineFilter("all"); fitTree();
+}
+
+/* ---------- Profile drawer ---------- */
+function openDrawer(d) {
+  const dr = document.getElementById("drawer");
+  const kids = d.children || [];
+  const sibs = d.depth >= 2 ? d.parent.children.filter(s => s !== d) : [];
+  const col = d.depth === 0 ? "#fbbf24" : d.depth === 1 ? lineColor(d.lineage, 1) : GC[d.data.g];
+  const chip = n => `<span class="chip" data-id="${n.uid}"><span class="dot" style="background:${n.depth === 1 ? lineColor(n.lineage, 1) : GC[n.data.g]}"></span>${n.data.name}${n.cnt > 1 ? ` ×${n.cnt}` : ""}</span>`;
+  dr.innerHTML = `
+    <div class="iconbtn close" id="drClose"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+    <div class="avatar" style="background:linear-gradient(135deg, ${col}, ${d3.color(col).darker(1.6)}); box-shadow:0 10px 30px ${col}55">${d.data.unnamed ? "?" : initials(d.data.name)}</div>
+    <div class="p-name">${d.data.name}</div>
+    ${d.data.alias ? `<div class="p-alias">Known as “${d.data.alias}”</div>` : ""}
+    <div class="badges">
+      <span class="badge">${relation(d)}</span>
+      <span class="badge">Gen ${ROMAN[d.gen]}</span>
+      ${d.depth ? `<span class="badge" style="border-color:${lineColor(d.lineage, 1)}66">${lineName(d.lineage)}</span>` : ""}
+    </div>
+    <div class="facts">
+      <div class="fact"><b>${kids.length ? sum(kids, c => c.cnt) : 0}</b><span>Children</span></div>
+      <div class="fact"><b>${descCount(d)}</b><span>Descendants</span></div>
+      <div class="fact"><b>${sum(sibs, s => s.cnt)}</b><span>Siblings</span></div>
+    </div>
+    ${d.data.spouse ? `<div class="sec-title">Spouse</div><div class="chip" style="cursor:default">${d.data.spouse}</div>` : ""}
+    ${d.data.note ? `<div class="sec-title">Story</div><div class="story">${d.data.note}</div>` : ""}
+    <div class="sec-title">Line of descent</div>
+    <div class="crumbs">${d.ancestors().reverse().map(a => `
+      <div class="crumb ${a === d ? "me" : ""}" data-id="${a.uid}">
+        <span class="dot" style="background:${a.depth === 0 ? "#fbbf24" : lineColor(a.lineage, a.depth)};box-shadow:0 0 8px ${a.depth === 0 ? "#fbbf24" : lineColor(a.lineage, a.depth)}"></span>
+        ${a.data.name}<small style="color:var(--muted);margin-left:auto">${relation(a)}</small>
+      </div>`).join("")}
+    </div>
+    <div class="sec-title">Children</div>
+    <div class="chips">${kids.length ? kids.map(chip).join("") : '<span class="empty">No children recorded</span>'}</div>
+    ${d.depth >= 2 ? `<div class="sec-title">Siblings</div><div class="chips">${sibs.length ? sibs.map(chip).join("") : '<span class="empty">No siblings recorded</span>'}</div>` : ""}
+  `;
+  dr.classList.add("open");
+  dr.querySelector("#drClose").onclick = e => { e.stopPropagation(); clearSelection(); };
+  dr.querySelectorAll("[data-id]").forEach(el => el.onclick = e => { e.stopPropagation(); focusNode(byId.get(el.dataset.id), false); });
+}
+document.getElementById("drawer").addEventListener("click", e => e.stopPropagation());
+
+/* ---------- Search ---------- */
+(function initSearch() {
+  const input = document.getElementById("search"), box = document.getElementById("results");
+  const all = root.descendants();
+  let items = [], active = 0;
+  function render() {
+    const q = input.value.trim().toLowerCase();
+    if (!q) { box.classList.remove("show"); return; }
+    items = all.filter(d => d.data.name.toLowerCase().includes(q) || (d.data.alias || "").toLowerCase().includes(q)
+      || (d.data.spouse || "").toLowerCase().includes(q)).slice(0, 8);
+    active = 0;
+    box.innerHTML = items.length ? items.map((d, i) => `
+      <div class="r ${i === 0 ? "active" : ""}" data-id="${d.uid}">
+        <span class="dot" style="background:${d.depth === 0 ? "#fbbf24" : d.depth === 1 ? lineColor(d.lineage, 1) : GC[d.data.g]}"></span>
+        ${d.data.name}${d.data.alias ? ` <span style="color:var(--amber)">· ${d.data.alias}</span>` : ""}
+        <small>${relation(d)}</small>
+      </div>`).join("") : '<div class="r" style="cursor:default;color:var(--muted)">No one found</div>';
+    box.classList.add("show");
+    box.querySelectorAll("[data-id]").forEach(el => el.onclick = () => pick(byId.get(el.dataset.id)));
+  }
+  function pick(d) { box.classList.remove("show"); input.value = d.data.name; input.blur(); focusNode(d); }
+  input.addEventListener("input", render);
+  input.addEventListener("keydown", e => {
+    const rows = box.querySelectorAll("[data-id]");
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!rows.length) return;
+      active = (active + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+      rows.forEach((r, i) => r.classList.toggle("active", i === active));
+    } else if (e.key === "Enter" && items[active]) pick(items[active]);
+    else if (e.key === "Escape") { box.classList.remove("show"); input.blur(); }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "/" && document.activeElement !== input) { e.preventDefault(); input.focus(); }
+    if (e.key === "Escape" && document.activeElement !== input) clearSelection();
+  });
+  document.addEventListener("click", e => { if (!e.target.closest(".search")) box.classList.remove("show"); });
+})();
+
+/* =========================================================
+   SUNBURST
+   ========================================================= */
+function renderSunburst() {
+  const size = 560;
+  const h = d3.hierarchy(DATA).sum(d => d.children ? 0 : (d.count || 1));
+  h.each(d => d.lineage = d.depth === 0 ? null : (d.ancestors().find(a => a.depth === 1).data.name === "Par Dadi 1" ? "A" : "B"));
+  const part = d3.partition().size([2 * Math.PI, h.height + 1])(h);
+  part.each(d => d.current = d);
+  const radius = size / 2 / (h.height + 1);
+  const H = h.height + 1;
+
+  const arc = d3.arc().startAngle(d => d.x0).endAngle(d => d.x1)
+    .padAngle(d => Math.min((d.x1 - d.x0) / 2, 0.006)).padRadius(radius * 1.5)
+    .innerRadius(d => d.y0 * radius).outerRadius(d => Math.max(d.y0 * radius, d.y1 * radius - 2)).cornerRadius(4);
+  const fill = d => d3.color(lineColor(d.lineage, d.depth)).copy({ opacity: 1 - (d.depth - 1) * 0.13 }) + "";
+
+  const svg = d3.select("#sunburst").append("svg").attr("class", "chart").attr("viewBox", [-size / 2, -size / 2, size, size]);
+  const g = svg.append("g");
+  const visible = d => d.y1 <= H && d.y0 >= 1 && d.x1 > d.x0;
+  const labelVisible = d => d.y1 <= H && d.y0 >= 1 && (d.y1 - d.y0) * (d.x1 - d.x0) > 0.07;
+  const labelT = d => {
+    const x = (d.x0 + d.x1) / 2 * 180 / Math.PI, y = (d.y0 + d.y1) / 2 * radius;
+    return `rotate(${x - 90}) translate(${y},0) rotate(${x < 180 ? 0 : 180})`;
+  };
+
+  const path = g.selectAll("path").data(part.descendants().slice(1)).join("path")
+    .attr("fill", fill).attr("stroke", "rgba(5,6,13,.6)").attr("stroke-width", 1)
+    .attr("fill-opacity", d => visible(d.current) ? 1 : 0)
+    .attr("pointer-events", d => visible(d.current) ? "auto" : "none")
+    .attr("d", d => arc(d.current)).style("cursor", "pointer")
+    .on("mouseenter", function (e, d) {
+      d3.select(this).attr("fill", d3.color(fill(d)).brighter(.6));
+      showTip(`<b>${d.data.name}</b><div class="t-sub">${d.depth === 1 ? d.data.role : relation({ depth: d.depth, data: d.data, cnt: d.data.count || 1 })} · ${lineName(d.lineage)}</div><div class="t-sub">${d.value} descendant leaf ${d.value > 1 ? "members" : "member"} in this slice</div>`, e);
+    })
+    .on("mousemove", moveTip)
+    .on("mouseleave", function (e, d) { d3.select(this).attr("fill", fill(d)); hideTip(); })
+    .on("click", clicked);
+
+  // Grow-in
+  path.attr("transform", "scale(0.4)").style("opacity", 0)
+    .transition().duration(1100).delay(d => d.depth * 120).ease(d3.easeBackOut.overshoot(1.1))
+    .attr("transform", "scale(1)").style("opacity", 1);
+
+  const label = g.append("g").attr("pointer-events", "none").attr("text-anchor", "middle")
+    .selectAll("text").data(part.descendants().slice(1)).join("text")
+    .attr("dy", "0.35em").attr("fill", "#0a0a14").style("font", "600 10px Inter")
+    .attr("fill-opacity", d => +labelVisible(d.current)).attr("transform", d => labelT(d.current))
+    .text(d => { const n = d.data.name.split(" ")[0]; return n.length > 9 ? n.slice(0, 8) + "…" : n; });
+
+  const center = svg.append("g").style("cursor", "pointer").on("click", (e) => clicked(e, centerNode.parent || part));
+  center.append("circle").attr("r", radius - 4).attr("fill", "rgba(255,255,255,.04)").attr("stroke", "rgba(255,255,255,.1)");
+  const cTitle = center.append("text").attr("text-anchor", "middle").attr("y", -4).attr("fill", "#fff").style("font", "700 13px 'Space Grotesk'");
+  const cSub = center.append("text").attr("text-anchor", "middle").attr("y", 14).attr("fill", "#8a8fa8").style("font", "10.5px Inter");
+  let centerNode = part;
+  function setCenter(p) {
+    centerNode = p;
+    const n = p.data.name;
+    cTitle.text(n.length > 14 ? n.split(" ")[0] : n);
+    cSub.text(p.depth ? `${p.value} in this branch · tap to go back` : `${S.descendants} descendants`);
+  }
+  setCenter(part);
+
+  function clicked(event, p) {
+    if (!p) return;
+    setCenter(p);
+    part.each(d => d.target = {
+      x0: Math.max(0, Math.min(1, (d.x0 - p.x0) / (p.x1 - p.x0))) * 2 * Math.PI,
+      x1: Math.max(0, Math.min(1, (d.x1 - p.x0) / (p.x1 - p.x0))) * 2 * Math.PI,
+      y0: Math.max(0, d.y0 - p.depth), y1: Math.max(0, d.y1 - p.depth)
+    });
+    const t = svg.transition().duration(event && event.altKey ? 7500 : 750);
+    path.transition(t).tween("data", d => { const i = d3.interpolate(d.current, d.target); return t => d.current = i(t); })
+      .filter(function (d) { return +this.getAttribute("fill-opacity") || visible(d.target); })
+      .attr("fill-opacity", d => visible(d.target) ? 1 : 0)
+      .attr("pointer-events", d => visible(d.target) ? "auto" : "none")
+      .attrTween("d", d => () => arc(d.current));
+    label.filter(function (d) { return +this.getAttribute("fill-opacity") || labelVisible(d.target); }).transition(t)
+      .attr("fill-opacity", d => +labelVisible(d.target)).attrTween("transform", d => () => labelT(d.current));
+  }
+}
+
+/* =========================================================
+   GENERATION PROFILE
+   ========================================================= */
+function renderGen() {
+  const W = 460, H = 330, m = { t: 30, r: 10, b: 74, l: 34 };
+  const svg = d3.select("#genChart").append("svg").attr("class", "chart").attr("viewBox", `0 0 ${W} ${H}`);
+  svg.append("defs").html(`
+    <linearGradient id="gBlood" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#7c3aed"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="rgba(244,114,182,.18)"/><line x1="0" y1="0" x2="0" y2="6" stroke="#f472b6" stroke-width="2"/>
+    </pattern>`);
+  const x = d3.scaleBand().domain(S.gens.map(g => g.gen)).range([m.l, W - m.r]).padding(.36);
+  const y = d3.scaleLinear().domain([0, d3.max(S.gens, g => g.blood + g.spouses) * 1.18]).nice().range([H - m.b, m.t]);
+  svg.append("g").attr("class", "axis").selectAll("g").data(y.ticks(5)).join("g").call(g => {
+    g.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y).attr("y2", y).attr("stroke-dasharray", "2 4");
+    g.append("text").attr("x", m.l - 8).attr("y", y).attr("dy", "0.32em").attr("text-anchor", "end").text(d => d);
+  });
+  const col = svg.selectAll(".col").data(S.gens).join("g").attr("class", "col");
+  col.append("rect").attr("x", d => x(d.gen)).attr("width", x.bandwidth()).attr("rx", 8)
+    .attr("y", y(0)).attr("height", 0).attr("fill", "url(#gBlood)")
+    .transition().duration(1100).delay((d, i) => i * 120).ease(d3.easeCubicOut)
+    .attr("y", d => y(d.blood)).attr("height", d => y(0) - y(d.blood));
+  col.append("rect").attr("x", d => x(d.gen)).attr("width", x.bandwidth()).attr("rx", 8)
+    .attr("y", y(0)).attr("height", 0).attr("fill", "url(#hatch)").attr("stroke", "#f472b6").attr("stroke-opacity", .5)
+    .transition().duration(1100).delay((d, i) => 300 + i * 120).ease(d3.easeCubicOut)
+    .attr("y", d => y(d.blood + d.spouses)).attr("height", d => d.spouses ? y(d.blood) - y(d.blood + d.spouses) - 2 : 0);
+  col.append("text").attr("x", d => x(d.gen) + x.bandwidth() / 2).attr("text-anchor", "middle")
+    .attr("y", d => y(d.blood + d.spouses) - 9).attr("fill", "#fff").style("font", "700 17px 'Space Grotesk'")
+    .style("opacity", 0).text(d => d.blood + d.spouses)
+    .transition().delay((d, i) => 900 + i * 120).style("opacity", 1);
+  col.append("text").attr("x", d => x(d.gen) + x.bandwidth() / 2).attr("y", H - m.b + 22).attr("text-anchor", "middle")
+    .attr("fill", "#e8eaf6").style("font", "600 13px 'Space Grotesk'").text(d => "Gen " + ROMAN[d.gen]);
+  col.append("text").attr("x", d => x(d.gen) + x.bandwidth() / 2).attr("y", H - m.b + 38).attr("text-anchor", "middle")
+    .attr("fill", "#8a8fa8").style("font", "10.5px Inter").text(d => GEN_NAME[d.gen].replace("Great-grandchildren", "Great-grand"));
+  col.append("text").attr("x", d => x(d.gen) + x.bandwidth() / 2).attr("y", H - m.b + 56).attr("text-anchor", "middle")
+    .style("font", "600 10.5px Inter").html(d => `<tspan fill="#38bdf8">♂${d.m}</tspan>  <tspan fill="#f472b6">♀${d.f}</tspan>`);
+  col.append("rect").attr("x", d => x(d.gen) - 6).attr("width", x.bandwidth() + 12).attr("y", m.t).attr("height", H - m.b - m.t)
+    .attr("fill", "transparent")
+    .on("mouseenter", (e, d) => showTip(`<b>Generation ${ROMAN[d.gen]} · ${GEN_NAME[d.gen]}</b>
+      <div class="t-sub">${d.blood} blood relatives · ${d.spouses} spouses</div>
+      <div class="t-sub">${d.m} male · ${d.f} female</div>
+      <div class="t-note">${Math.round(d.blood / (S.descendants + 1) * 100)}% of the bloodline</div>`, e))
+    .on("mousemove", moveTip).on("mouseleave", hideTip);
+
+  const lg = svg.append("g").attr("transform", `translate(${m.l},10)`);
+  lg.append("rect").attr("width", 10).attr("height", 10).attr("rx", 3).attr("fill", "url(#gBlood)");
+  lg.append("text").attr("x", 16).attr("y", 9).attr("fill", "#8a8fa8").style("font", "11px Inter").text("Blood relatives");
+  lg.append("rect").attr("x", 120).attr("width", 10).attr("height", 10).attr("rx", 3).attr("fill", "url(#hatch)");
+  lg.append("text").attr("x", 136).attr("y", 9).attr("fill", "#8a8fa8").style("font", "11px Inter").text("Married in");
+}
+
+/* =========================================================
+   INSIGHTS
+   ========================================================= */
+function renderInsights() {
+  const top = S.families[0].kids;
+  const tied = S.families.filter(f => f.kids === top).map(f => f.node.depth === 1 ? "Par Dadi 1" : f.name.split(" ")[0]);
+  const g3 = S.gens[2], g4 = S.gens[3];
+  const bigGen = S.gens.slice(1).reduce((a, b) => b.blood > a.blood ? b : a);
+  const g4parents = [...new Set(desc.filter(d => d.gen === 4).map(d => d.parent.data.name))];
+  const list = [
+    { c: "#c084fc", t: `<b>Par Dadi 1's line</b> has <b>${Math.round(S.A / S.descendants * 100)}%</b> of all descendants (${S.A} of ${S.descendants}).` },
+    { c: "#22d3ee", t: `<b>Generation ${ROMAN[bigGen.gen]}</b> is the biggest, with <b>${bigGen.blood}</b> members (${Math.round(bigGen.blood / S.descendants * 100)}% of the bloodline).` },
+    { c: "#fbbf24", t: `<b>${tied.length} families tie</b> for largest at ${top} children: ${tied.join(", ")}.` },
+    { c: "#f472b6", t: `The grandchildren are close to even: <b>${g3.m} grandsons</b> and <b>${g3.f} granddaughters</b>.` },
+    { c: "#34d399", t: `Only <b>${g4.blood} great-grandchildren</b> are recorded so far, all through ${g4parents.join(", ")}.` }
+  ];
+  d3.select("#insights").html(list.map((x, i) => `<div class="insight" style="--c:${x.c}"><span class="ix">0${i + 1}</span><div>${x.t}</div></div>`).join(""));
+}
+
+/* =========================================================
+   GENDER DONUT
+   ========================================================= */
+function renderDonut() {
+  const data = [
+    { k: "Male", key: "m", v: S.male, c1: "#38bdf8", c2: "#6366f1" },
+    { k: "Female", key: "f", v: S.female, c1: "#f472b6", c2: "#c026d3" }
+  ];
+  const size = 240, R = 104, r = 76;
+  const svg = d3.select("#donut").append("svg").attr("class", "chart").attr("viewBox", [-size / 2, -size / 2, size, size])
+    .style("max-width", "260px").style("margin", "0 auto");
+  const defs = svg.append("defs");
+  data.forEach(d => defs.append("linearGradient").attr("id", "dg" + d.key).attr("x1", 0).attr("y1", 0).attr("x2", 1).attr("y2", 1)
+    .html(`<stop stop-color="${d.c1}"/><stop offset="1" stop-color="${d.c2}"/>`));
+  const pie = d3.pie().value(d => d.v).padAngle(.04).sort(null);
+  const arc = d3.arc().innerRadius(r).outerRadius(R).cornerRadius(10);
+  const arcHi = d3.arc().innerRadius(r - 2).outerRadius(R + 9).cornerRadius(10);
+  svg.append("circle").attr("r", (R + r) / 2).attr("fill", "none").attr("stroke", "rgba(255,255,255,.04)").attr("stroke-width", R - r);
+  const total = S.male + S.female;
+  const cv = svg.append("text").attr("text-anchor", "middle").attr("y", 6).attr("fill", "#fff").style("font", "700 38px 'Space Grotesk'").text(total);
+  const cl = svg.append("text").attr("text-anchor", "middle").attr("y", 28).attr("fill", "#8a8fa8").style("font", "11px Inter").text("descendants");
+  svg.selectAll("path").data(pie(data)).join("path")
+    .attr("fill", d => `url(#dg${d.data.key})`).style("cursor", "pointer")
+    .style("filter", d => `drop-shadow(0 0 12px ${d.data.c1}66)`)
+    .on("mouseenter", function (e, d) {
+      d3.select(this).transition().duration(200).attr("d", arcHi);
+      cv.text(Math.round(d.data.v / total * 100) + "%"); cl.text(`${d.data.v} ${d.data.k.toLowerCase()}`);
+    })
+    .on("mouseleave", function () { d3.select(this).transition().duration(200).attr("d", arc); cv.text(total); cl.text("descendants"); })
+    .on("click", (e, d) => { setGenderFilter(d.data.key); toast(`Tree filtered to ${d.data.k.toLowerCase()} members`); document.getElementById("treeCard").scrollIntoView({ behavior: "smooth", block: "center" }); })
+    .transition().duration(1200).ease(d3.easeCubicOut)
+    .attrTween("d", d => { const i = d3.interpolate({ startAngle: d.startAngle, endAngle: d.startAngle }, d); return t => arc(i(t)); });
+
+  d3.select("#donutLegend").style("margin-top", "10px").html(data.map(d => `
+    <div class="legend-row" data-k="${d.key}"><span class="dot" style="background:${d.c1};box-shadow:0 0 8px ${d.c1}"></span>${d.k}
+    <b>${d.v}</b><small>${Math.round(d.v / total * 100)}%</small></div>`).join(""));
+  document.querySelectorAll("#donutLegend .legend-row").forEach(el => el.onclick = () => {
+    setGenderFilter(el.dataset.k); toast("Tree filtered");
+    document.getElementById("treeCard").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+}
+
+/* =========================================================
+   LINEAGE SPLIT (butterfly)
+   ========================================================= */
+function renderSplit() {
+  const pA = S.A / S.descendants, pB = S.B / S.descendants;
+  d3.select("#splitLabels").html(`
+    <div><b style="color:var(--a1)">${Math.round(pA * 100)}%</b><span>Par Dadi 1 · ${S.A} descendants</span></div>
+    <div style="text-align:right"><b style="color:var(--b1)">${Math.round(pB * 100)}%</b><span>Par Dadi 2 · ${S.B} descendants</span></div>`);
+  const bar = d3.select("#splitBar").html(`
+    <i style="background:linear-gradient(90deg,var(--a1),var(--a2));box-shadow:0 0 16px var(--a1)"></i>
+    <i style="background:linear-gradient(90deg,var(--b2),var(--b1));margin-left:auto;box-shadow:0 0 16px var(--b1)"></i>`);
+  setTimeout(() => {
+    const is = bar.selectAll("i").nodes();
+    is[0].style.width = (pA * 100 - .5) + "%"; is[1].style.width = (pB * 100 - .5) + "%";
+  }, 150);
+
+  const rows = [2, 3, 4].map(g => ({
+    gen: g,
+    A: sum(desc.filter(d => d.gen === g && d.lineage === "A"), d => d.cnt),
+    B: sum(desc.filter(d => d.gen === g && d.lineage === "B"), d => d.cnt)
+  }));
+  const W = 520, rowH = 46, H = rows.length * rowH + 30, mid = W / 2, gap = 56;
+  const x = d3.scaleLinear().domain([0, d3.max(rows, r => Math.max(r.A, r.B))]).range([0, mid - gap - 30]);
+  const svg = d3.select("#butterfly").append("svg").attr("class", "chart").attr("viewBox", `0 0 ${W} ${H}`);
+  svg.append("defs").html(`
+    <linearGradient id="bfA" x1="1" x2="0"><stop stop-color="#c084fc"/><stop offset="1" stop-color="#f472b6"/></linearGradient>
+    <linearGradient id="bfB" x1="0" x2="1"><stop stop-color="#22d3ee"/><stop offset="1" stop-color="#34d399"/></linearGradient>`);
+  const g = svg.selectAll("g.r").data(rows).join("g").attr("class", "r").attr("transform", (d, i) => `translate(0,${10 + i * rowH})`);
+  g.append("rect").attr("x", mid - gap).attr("y", 6).attr("height", 24).attr("rx", 7).attr("width", 0).attr("fill", "url(#bfA)")
+    .transition().duration(1100).delay((d, i) => i * 120).attr("x", d => mid - gap - x(d.A)).attr("width", d => x(d.A));
+  g.append("rect").attr("x", mid + gap).attr("y", 6).attr("height", 24).attr("rx", 7).attr("width", 0).attr("fill", "url(#bfB)")
+    .transition().duration(1100).delay((d, i) => i * 120).attr("width", d => x(d.B));
+  g.append("text").attr("x", mid).attr("y", 18).attr("dy", ".35em").attr("text-anchor", "middle").attr("fill", "#e8eaf6")
+    .style("font", "600 12px 'Space Grotesk'").text(d => "Gen " + ROMAN[d.gen]);
+  g.append("text").attr("x", d => mid - gap - x(d.A) - 8).attr("y", 18).attr("dy", ".35em").attr("text-anchor", "end")
+    .attr("fill", "#c084fc").style("font", "700 13px 'Space Grotesk'").text(d => d.A);
+  g.append("text").attr("x", d => mid + gap + x(d.B) + 8).attr("y", 18).attr("dy", ".35em")
+    .attr("fill", "#22d3ee").style("font", "700 13px 'Space Grotesk'").text(d => d.B);
+  g.append("rect").attr("width", W).attr("height", rowH).attr("fill", "transparent")
+    .on("mouseenter", (e, d) => showTip(`<b>Gen ${ROMAN[d.gen]} · ${GEN_NAME[d.gen]}</b><div class="t-sub">Par Dadi 1 line: ${d.A}</div><div class="t-sub">Par Dadi 2 line: ${d.B}</div>`, e))
+    .on("mousemove", moveTip).on("mouseleave", hideTip);
+  svg.append("line").attr("x1", mid - gap).attr("x2", mid - gap).attr("y1", 6).attr("y2", H - 14).attr("stroke", "rgba(255,255,255,.1)");
+  svg.append("line").attr("x1", mid + gap).attr("x2", mid + gap).attr("y1", 6).attr("y2", H - 14).attr("stroke", "rgba(255,255,255,.1)");
+}
+
+/* =========================================================
+   COMPLETENESS GAUGE
+   ========================================================= */
+function renderGauge() {
+  const p = S.named / S.people;
+  const W = 300, H = 170, R = 120, r = 98;
+  const svg = d3.select("#gauge").append("svg").attr("class", "chart").attr("viewBox", `${-W / 2} ${-R - 14} ${W} ${H}`)
+    .style("max-width", "340px").style("margin", "0 auto");
+  svg.append("defs").html(`<linearGradient id="gg" x1="0" x2="1"><stop stop-color="#bef264"/><stop offset=".6" stop-color="#34d399"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>`);
+  const arc = d3.arc().innerRadius(r).outerRadius(R).cornerRadius(12).startAngle(-Math.PI / 2);
+  svg.append("path").attr("d", arc({ endAngle: Math.PI / 2 })).attr("fill", "rgba(255,255,255,.06)");
+  const fg = svg.append("path").attr("fill", "url(#gg)").style("filter", "drop-shadow(0 0 12px rgba(52,211,153,.5))");
+  d3.range(0, 11).forEach(i => {
+    const a = -Math.PI / 2 + Math.PI * i / 10;
+    svg.append("line").attr("x1", Math.sin(a) * (r - 8)).attr("y1", -Math.cos(a) * (r - 8))
+      .attr("x2", Math.sin(a) * (r - (i % 5 ? 12 : 16))).attr("y2", -Math.cos(a) * (r - (i % 5 ? 12 : 16)))
+      .attr("stroke", "rgba(255,255,255,.2)");
+  });
+  const val = svg.append("text").attr("text-anchor", "middle").attr("y", -18).attr("fill", "#fff").style("font", "700 44px 'Space Grotesk'").text("0%");
+  svg.append("text").attr("text-anchor", "middle").attr("y", 4).attr("fill", "#8a8fa8").style("font", "11.5px Inter")
+    .text(`${S.named} of ${S.people} people named`);
+  fg.transition().duration(1600).ease(d3.easeCubicOut).attrTween("d", () => {
+    const i = d3.interpolate(-Math.PI / 2, -Math.PI / 2 + Math.PI * p);
+    return t => { val.text(Math.round(p * t * 100) + "%"); return arc({ endAngle: i(t) }); };
+  });
+  d3.select("#gaps").html(S.gaps.map(g => `<div class="gap"><i></i>${g.label}<span style="margin-left:auto;color:var(--muted)">${g.n}</span></div>`).join(""));
+}
+
+/* =========================================================
+   FAMILY SIZE RANKING
+   ========================================================= */
+function renderRanking() {
+  const data = S.families;
+  const W = 760, rowH = 38, m = { l: 230, r: 50, t: 10, b: 24 }, H = m.t + m.b + data.length * rowH;
+  const svg = d3.select("#ranking").append("svg").attr("class", "chart").attr("viewBox", `0 0 ${W} ${H}`);
+  const defs = svg.append("defs");
+  ["A", "B"].forEach(l => defs.append("linearGradient").attr("id", "rk" + l).attr("x1", 0).attr("x2", 1)
+    .html(`<stop stop-color="${LINE[l][0]}" stop-opacity=".35"/><stop offset="1" stop-color="${LINE[l][0]}"/>`));
+  const x = d3.scaleLinear().domain([0, d3.max(data, d => d.kids)]).range([0, W - m.l - m.r]);
+  const row = svg.selectAll("g.row").data(data).join("g").attr("class", "row").attr("transform", (d, i) => `translate(0,${m.t + i * rowH})`)
+    .style("cursor", "pointer");
+  row.append("rect").attr("x", 0).attr("width", W).attr("height", rowH - 4).attr("rx", 10).attr("fill", "transparent").attr("class", "bg");
+  row.append("text").attr("x", 14).attr("y", rowH / 2 - 2).attr("dy", ".35em").attr("fill", "#5b6079").style("font", "600 11px 'Space Grotesk'")
+    .text((d, i) => String(i + 1).padStart(2, "0"));
+  row.append("text").attr("x", 42).attr("y", rowH / 2 - 2).attr("dy", ".35em").attr("fill", "#e8eaf6").style("font", "500 13px Inter")
+    .text(d => d.name);
+  row.append("rect").attr("x", m.l).attr("y", rowH / 2 - 10).attr("height", 16).attr("rx", 8).attr("width", 0)
+    .attr("fill", d => `url(#rk${d.lineage})`)
+    .transition().duration(1100).delay((d, i) => i * 70).ease(d3.easeCubicOut).attr("width", d => x(d.kids));
+  row.append("circle").attr("cy", rowH / 2 - 2).attr("r", 6).attr("cx", m.l).attr("fill", d => LINE[d.lineage][0])
+    .style("filter", d => `drop-shadow(0 0 6px ${LINE[d.lineage][0]})`)
+    .transition().duration(1100).delay((d, i) => i * 70).ease(d3.easeCubicOut).attr("cx", d => m.l + x(d.kids));
+  row.append("text").attr("y", rowH / 2 - 2).attr("dy", ".35em").attr("x", d => m.l + x(d.kids) + 16)
+    .attr("fill", "#fff").style("font", "700 14px 'Space Grotesk'").text(d => d.kids);
+  const ax = m.l + x(S.avgKids);
+  svg.append("line").attr("x1", ax).attr("x2", ax).attr("y1", m.t - 4).attr("y2", H - m.b + 4)
+    .attr("stroke", "#fbbf24").attr("stroke-dasharray", "4 4").attr("opacity", .7);
+  svg.append("text").attr("x", ax).attr("y", H - 6).attr("text-anchor", "middle").attr("fill", "#fbbf24").style("font", "600 11px Inter")
+    .text(`average ${S.avgKids.toFixed(1)}`);
+  row.on("mouseenter", function (e, d) {
+      d3.select(this).select(".bg").attr("fill", "rgba(255,255,255,.04)");
+      showTip(`<b>${d.name}</b><div class="t-sub">${d.kids} children · ${lineName(d.lineage)}</div><div class="t-note">${d.names.join(", ")}</div>`, e);
+    })
+    .on("mousemove", moveTip)
+    .on("mouseleave", function () { d3.select(this).select(".bg").attr("fill", "transparent"); hideTip(); })
+    .on("click", (e, d) => { hideTip(); focusNode(d.node); });
+}
+
+/* =========================================================
+   STORIES
+   ========================================================= */
+const ICONS = {
+  quake: { c: "#fb923c", p: '<path d="M2 12h4l2-6 3 12 3-14 2 8h6"/>' },
+  saint: { c: "#fbbf24", p: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>' },
+  memorial: { c: "#a78bfa", p: '<path d="M12 3c2 3 4 5 4 8a4 4 0 0 1-8 0c0-3 2-5 4-8z"/><path d="M9 21h6M12 15v6"/>' },
+  abroad: { c: "#22d3ee", p: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>' },
+  alias: { c: "#f472b6", p: '<path d="M20.6 13.4L13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>' },
+  eldest: { c: "#34d399", p: '<path d="M3 18h18l-2-10-5 4-2-6-2 6-5-4z"/>' }
+};
+function renderStories() {
+  const items = root.descendants().filter(d => d.data.story);
+  d3.select("#stories").html(items.map(d => {
+    const ic = ICONS[d.data.story];
+    return `<div class="tl" data-id="${d.uid}" style="--c:${ic.c}">
+      <span class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic.p}</svg></span>
+      <div><h4>${d.data.name}${d.data.alias ? ` <span style="color:var(--amber);font-weight:500">· ${d.data.alias}</span>` : ""}</h4>
+      <p>${d.data.note}</p></div>
+      <span class="arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></span>
+    </div>`;
+  }).join(""));
+  document.querySelectorAll("#stories .tl").forEach(el => el.onclick = () => focusNode(byId.get(el.dataset.id)));
+}
+
+/* =========================================================
+   KUL DEVTA
+   ========================================================= */
+function renderDevta() {
+  d3.select("#devta").html(DEVTA.map(d => `
+    <div class="shrine">
+      <svg width="64" height="74" viewBox="0 0 64 74">
+        <defs>
+          <radialGradient id="fl-${d.name}" cx="50%" cy="70%" r="60%"><stop offset="0" stop-color="#fff7d6"/><stop offset=".45" stop-color="#fbbf24"/><stop offset="1" stop-color="#f97316"/></radialGradient>
+        </defs>
+        <g class="flame"><path d="M32 4c8 12 14 20 14 30a14 14 0 0 1-28 0c0-10 6-18 14-30z" fill="url(#fl-${d.name})"/>
+        <path d="M32 22c4 6 6 10 6 15a6 6 0 0 1-12 0c0-5 2-9 6-15z" fill="#fff7d6" opacity=".85"/></g>
+        <path d="M8 56h48c-3 9-12 14-24 14S11 65 8 56z" fill="#b45309"/>
+        <ellipse cx="32" cy="56" rx="24" ry="4" fill="#f59e0b"/>
+      </svg>
+      <h4>${d.name}</h4><p>${d.sub}</p>
+    </div>`).join(""));
+}
+
+/* =========================================================
+   BOOT
+   ========================================================= */
+function boot() {
+  renderKPIs();
+  document.querySelectorAll(".grid > .card:not(.kpi)").forEach(c => io.observe(c));
+  renderTree();
+  const once = (sel, fn) => whenVisible(document.querySelector(sel).closest(".card"), fn);
+  once("#sunburst", renderSunburst);
+  once("#genChart", renderGen);
+  once("#donut", renderDonut);
+  once("#butterfly", renderSplit);
+  once("#gauge", renderGauge);
+  once("#ranking", renderRanking);
+  renderInsights();
+  renderStories();
+  renderDevta();
+}
+(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(boot);
+</script>
+</body>
+</html>
